@@ -33,8 +33,14 @@ jobs:
 
       - name: Install deps
         run: |
+          T0=$(date +%s)
           python -m pip install --quiet --upgrade pip pillow
           python -c "from PIL import features; print('pillow raqm (complex text / Arabic shaping):', features.check('raqm'))"
+          echo "pip: $(( $(date +%s) - T0 ))s"
+          T1=$(date +%s)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          echo "ffmpeg apt install: $(( $(date +%s) - T1 ))s"
           ffmpeg -version | head -1
 
       - name: Render
