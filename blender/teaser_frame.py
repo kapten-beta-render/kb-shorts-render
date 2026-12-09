@@ -30,11 +30,11 @@ def pbr(name, base, metallic=0.0, rough=0.4, coat=0.0, alpha=1.0):
     return m
 
 
-metal_m = pbr("metal", (0.62, 0.64, 0.68), metallic=1.0, rough=0.18)
+metal_m = pbr("metal", (0.76, 0.78, 0.82), metallic=1.0, rough=0.14)
 back_m = pbr("backglass", (0.018, 0.022, 0.032), metallic=0.1, rough=0.12, coat=1.0)
-glass_m = pbr("frontglass", (0.0, 0.0, 0.0), metallic=0.0, rough=0.04, alpha=0.10)
+glass_m = pbr("frontglass", (0.0, 0.0, 0.0), metallic=0.0, rough=0.07, alpha=0.055)
 glass_m.blend_method = 'BLEND'
-floor_m = pbr("floor", (0.012, 0.014, 0.02), metallic=0.45, rough=0.22)
+floor_m = pbr("floor", (0.010, 0.012, 0.018), metallic=0.5, rough=0.18)
 
 W, H, D = 0.74, 1.52, 0.085
 
@@ -81,12 +81,12 @@ screen_mat.blend_method = 'CLIP'
 
 bpy.ops.mesh.primitive_plane_add(size=1.0)
 sp = bpy.context.object
-sp.scale = (W - 0.075, H - 0.075, 1)
+sp.scale = (W - 0.045, H - 0.045, 1)
 sp.location = (0, 0, D / 2 + 0.0015)
 sp.data.materials.append(screen_mat)
 parts.append(sp)
 
-parts.append(box((W - 0.055, H - 0.055, 0.004), (0, 0, D / 2 + 0.006), glass_m, bevel=0.05, segments=4))
+parts.append(box((W - 0.032, H - 0.032, 0.004), (0, 0, D / 2 + 0.006), glass_m, bevel=0.05, segments=4))
 
 for o in parts:
     o.parent = phone
@@ -112,6 +112,8 @@ area((0.0, 2.4, 2.3), (math.radians(118), 0, 0), 520, 1.4, (0.55, 0.72, 1.0))
 area((0.0, -1.6, 3.4), (math.radians(18), 0, 0), 120, 0.5, (1.0, 0.74, 0.38), shape='RECTANGLE')
 bpy.context.object.data.size_y = 3.0
 area((-1.4, -0.4, 0.35), (math.radians(100), 0, math.radians(-40)), 60, 1.0, (1.0, 0.85, 0.70))
+area((-2.7, -0.9, 2.1), (math.radians(74), 0, math.radians(-64)), 340, 0.7, (0.86, 0.92, 1.0))   # crisp edge rim
+area((0.0, 0.2, 4.2), (0, 0, 0), 260, 3.0, (0.75, 0.84, 1.0))                                    # soft top, floor shadow
 
 world = bpy.data.worlds.new("w")
 sc.world = world
