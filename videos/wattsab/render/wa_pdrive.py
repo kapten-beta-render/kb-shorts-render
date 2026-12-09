@@ -39,10 +39,10 @@ os.makedirs(OUT, exist_ok=True)
 
 HEAD = [("موبايلك بيقولك", "المساحة على الآخر؟"),
         ("ليه واتساب", "بيكبر كده؟"),
-        ("أول خطوة:", "إدارة المساحة"),
-        ("تاني خطوة:", "التنزيل التلقائي"),
+        ("أول خطوة:", "التنزيل التلقائي"),
+        ("تاني خطوة:", "إدارة المساحة"),
         ("تالت خطوة:", "الجروبات"),
-        ("رابع خطوة:", "النسخة الاحتياطية"),
+        ("رابع خطوة:", "الاستوديو"),
         ("خامس خطوة:", "الكاش مش البيانات"),
         ("الخلاصة في", "خمس خطوات"),
         (None, None)]
@@ -112,17 +112,36 @@ def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952, padx=17, pady=1
         if best:
             lines = [best[1], best[2]]
     lead = int(size * 1.45)
-    for i, ln in enumerate(lines):
+    for i, ln in enumerate(lines[:-1]):
         k.tink(img, ln, f, (W / 2, y + i * lead), INK, align="c", alpha=alpha)
     last = lines[-1]
-    ww = k.tw(last.split(" ")[-1], f)
+    words_l = last.split(" ")
+    word = words_l[-1]
+    prefix = " ".join(words_l[:-1])
+    ww = k.tw(word, f)
     lw = k.tw(last, f)
     yy = y + (len(lines) - 1) * lead
     lx = W / 2 - lw / 2.0
+    # film 1's portrait cut: amber word inside a dashed amber box, like landscape.
+    # Drawn once, from its own ink, so it cannot double up over a white copy.
+    if prefix:
+        k.tink(img, prefix, f, (W / 2 + lw / 2.0, yy), INK, align="r", alpha=alpha)
+    k.tink(img, word, f, (lx, yy), AMBER, align="l", alpha=alpha)
+    bx0, bx1 = lx - padx, lx + ww + padx
+    by0, by1 = yy - pady, yy + k.ink_h(last, f) + pady
     d = k._d(img)
-    d.rounded_rectangle([lx - padx, yy - pady, lx + ww + padx,
-                         yy + k.ink_h(last, f) + pady], radius=10,
-                        outline=(255, 255, 255, 150), width=2)
+    col = k.acol(AMBER, 0.92 * alpha)
+    step = 14
+    x = bx0
+    while x < bx1:
+        d.line([(x, by0), (min(bx1, x + 7), by0)], fill=col, width=3)
+        d.line([(x, by1), (min(bx1, x + 7), by1)], fill=col, width=3)
+        x += step
+    yy2 = by0
+    while yy2 < by1:
+        d.line([(bx0, yy2), (bx0, min(by1, yy2 + 7))], fill=col, width=3)
+        d.line([(bx1, yy2), (bx1, min(by1, yy2 + 7))], fill=col, width=3)
+        yy2 += step
 
 
 def title_card(img, t):
