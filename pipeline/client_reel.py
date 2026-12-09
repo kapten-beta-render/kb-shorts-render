@@ -110,7 +110,7 @@ def build_segment(clip, workdir, idx, spec):
     # rotation from phone metadata
     rot = f",transpose={{{-90: '2', 90: '1', 180: '2,transpose=2'}.get(info['rot'], '')}}" \
         if info["rot"] in (-90, 90, 180) else ""
-    vf = [f"trim=start={start}:duration={dur}", "setpts=PTS-STARTPTS",
+    vf = ["setpts=PTS-STARTPTS",
           "fps=60", f"scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos"]
     # cover crop on the already-scaled frame
     pos = clip.get("pos", "center")
@@ -137,9 +137,12 @@ def build_segment(clip, workdir, idx, spec):
     out = os.path.join(workdir, f"seg{idx}.mp4")
     run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + inputs +
         ["-filter_complex", filt] + maps +
-        ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
-         "-pix_fmt", "yuv420p", "-r", str(FPS), out])
-    return out, dur, info
+        ["-map", "0:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "14",
+         "-pix_fmt", "yuv420p", "-r", str(FPS),
+         "-c:a", "aac", "-b:a", "192k", "-ar", "48000", out])
+    real = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                      "-of", "csv=p=0", out]).stdout.strip())
+    return out, real, info
 
 
 def main():
@@ -191,7 +194,6 @@ def main():
                      f"apad=whole_dur={total:.3f},atrim=0:{total:.3f}[a]")
     else:
         # concat the audio of every clip beat, then pad with silence
-        aidx = [i for i, (_, _, info) in enumerate(segs) if True]
         for i, (seg, dur) in enumerate(segs):
             parts.append(f"[{i}:a]atrim=0:{dur:.3f},asetpts=PTS-STARTPTS[a{i}]")
         chain = "".join(f"[a{i}]" for i in range(n))
