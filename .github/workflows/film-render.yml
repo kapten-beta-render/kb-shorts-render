@@ -82,11 +82,21 @@ jobs:
       - name: Render ${{ matrix.scene }} ${{ matrix.start }}+${{ matrix.count }} (${{ matrix.name }})
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          # capture.mjs drives /usr/bin/google-chrome; some runner images ship without it,
+          # so install it when missing (this was the cause of intermittent "no chrome" shards).
+          if [ ! -x /usr/bin/google-chrome ]; then
+            curl -sSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get install -y -qq /tmp/chrome.deb > /dev/null
+          fi
+          /usr/bin/google-chrome --version
           cp render_scene.sh bundle/render_scene.sh
           chmod +x bundle/render_scene.sh
           T0=$(date +%s)
           cd bundle
+          # one retry: a cold chrome can miss the 16s devtools window on a loaded runner
           ./render_scene.sh "${{ matrix.scene }}" "${{ matrix.start }}" "${{ matrix.count }}" \
+            "${{ matrix.w }}" "${{ matrix.h }}" "$FPS" "out-${{ matrix.name }}-${{ matrix.idx }}.mp4" \
+            || ./render_scene.sh "${{ matrix.scene }}" "${{ matrix.start }}" "${{ matrix.count }}" \
             "${{ matrix.w }}" "${{ matrix.h }}" "$FPS" "out-${{ matrix.name }}-${{ matrix.idx }}.mp4"
           echo "SEG_RENDER $(( $(date +%s) - T0 ))s"
           ls -l out-${{ matrix.name }}-${{ matrix.idx }}.mp4
