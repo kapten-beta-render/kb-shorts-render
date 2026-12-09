@@ -1,0 +1,135 @@
+name: film-render
+
+# Renders a whole film (intro + body + outro on one frame timeline) by sharding the
+# frame range across runners, encoding one mp4 segment per shard, then concatenating
+# the segments losslessly and muxing the audio once.
+#
+# The renderer contract is render_segment.sh START COUNT WIDTH HEIGHT FPS OUT.mp4.
+# Inputs come from ci-run.json (so a push can re-run with new numbers) or from the
+# manual dispatch form, which overrides it.
+
+on:
+  push:
+    branches: [feat/sharded-film]
+    paths:
+      - ".github/workflows/film-render.yml"
+      - "ci-run.json"
+      - "render_segment.sh"
+  workflow_dispatch:
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      total_frames: ${{ steps.i.outputs.total_frames }}
+      width: ${{ steps.i.outputs.width }}
+      height: ${{ steps.i.outputs.height }}
+      fps: ${{ steps.i.outputs.fps }}
+      loop: ${{ steps.i.outputs.loop }}
+      audio: ${{ steps.i.outputs.audio }}
+      intro: ${{ steps.i.outputs.intro }}
+      outro: ${{ steps.i.outputs.outro }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: i
+        run: |
+          if [ -f ci-run.json ]; then cat ci-run.json; else echo '{}' > ci-run.json; fi
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          d = json.load(open('ci-run.json'))
+          defaults = dict(total_frames=9494, width=1080, height=1920, fps=60,
+                          loop=1, audio='assets/vo-test-7s.wav', intro='', outro='')
+          inp = {k: os.environ.get(k.upper(), '') for k in defaults}
+          for k, v in defaults.items():
+              val = inp[k] or d.get(k, v)
+              print(f"{k}={val}")
+          PY
+
+  shard:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - name: Shard start
+        run: echo "shard ${{ matrix.shard }} started $(date -u +%FT%TZ)"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Deps
+        run: |
+          python -m pip install --quiet --upgrade pip pillow
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+      - name: Render segment
+        env:
+          LOOP: ${{ needs.plan.outputs.loop }}
+        run: |
+          TOTAL="${{ needs.plan.outputs.total_frames }}"
+          N=20
+          PER=$(( (TOTAL + N - 1) / N ))
+          START=$(( ${{ matrix.shard }} * PER ))
+          COUNT=$PER
+          LEFT=$(( TOTAL - START ))
+          if [ "$LEFT" -lt "$PER" ]; then COUNT=$LEFT; fi
+          T0=$(date +%s)
+          echo "shard ${{ matrix.shard }}: frames $START..$(( START + COUNT - 1 )) of $TOTAL at ${{ needs.plan.outputs.width }}x${{ needs.plan.outputs.height }}@${{ needs.plan.outputs.fps }}"
+          sh ./render_segment.sh "$START" "$COUNT" "${{ needs.plan.outputs.width }}" \
+            "${{ needs.plan.outputs.height }}" "${{ needs.plan.outputs.fps }}" "out/seg-${{ matrix.shard }}.mp4"
+          echo "SEG_RENDER $(( $(date +%s) - T0 ))s frames $COUNT"
+          ls -l out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.shard }}
+          path: out/seg-${{ matrix.shard }}.mp4
+          retention-days: 1
+          if-no-files-found: error
+
+  assemble:
+    needs: [plan, shard]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seg-*
+          merge-multiple: true
+          path: segs
+      - name: Concat + audio
+        env:
+          W: ${{ needs.plan.outputs.width }}
+          H: ${{ needs.plan.outputs.height }}
+          FPS: ${{ needs.plan.outputs.fps }}
+          TOTAL: ${{ needs.plan.outputs.total_frames }}
+          AUDIO: ${{ needs.plan.outputs.audio }}
+          INTRO: ${{ needs.plan.outputs.intro }}
+          OUTRO: ${{ needs.plan.outputs.outro }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          mkdir -p out
+          T0=$(date +%s)
+          ls segs | wc -l
+          # pre-rendered intro/outro are normalised to the same encoder settings so the
+          # concat can stay a stream copy
+          norm() { ffmpeg -y -hide_banner -loglevel error -i "$1" -vf "scale=$W:$H,fps=$FPS" \
+            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -profile:v high -an "$2"; }
+          : > list.txt
+          if [ -n "$INTRO" ]; then norm "$INTRO" out/n_intro.mp4; echo "file 'out/n_intro.mp4'" >> list.txt; fi
+          for i in $(seq 0 19); do echo "file 'segs/seg-$i.mp4'" >> list.txt; done
+          if [ -n "$OUTRO" ]; then norm "$OUTRO" out/n_outro.mp4; echo "file 'out/n_outro.mp4'" >> list.txt; fi
+          ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i list.txt -c copy out/video.mp4
+          ffmpeg -y -hide_banner -loglevel error -i out/video.mp4 -stream_loop -1 -i "$AUDIO" \
+            -c:v copy -c:a aac -b:a 160k -shortest -movflags +faststart out/film.mp4
+          GOT=$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 out/film.mp4)
+          echo "ASSEMBLE $(( $(date +%s) - T0 ))s  frames=$GOT expected=$TOTAL"
+          if [ "$GOT" -ne "$TOTAL" ]; then echo "FRAME COUNT MISMATCH"; exit 1; fi
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of default=nw=1 out/film.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: out/film.mp4
+          retention-days: 7
+          if-no-files-found: error

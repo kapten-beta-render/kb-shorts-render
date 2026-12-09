@@ -18,11 +18,15 @@ ap.add_argument("--stills", default="", help="comma-separated timestamps: write 
 ap.add_argument("--start", type=int, default=0, help="first frame index to render (for sharding)")
 ap.add_argument("--frames", type=int, default=0, help="how many frames to render (0 = to the end); for sharding")
 ap.add_argument("--no-audio", action="store_true", help="video only, no audio track (segment encodes)")
+ap.add_argument("--size", default="", help="explicit WxH, e.g. 1920x1080 (overrides --scale)")
 ARGS = ap.parse_args()
 
 SC = ARGS.scale
 FPS = ARGS.fps
 W, H = int(round(1080 * SC)), int(round(1920 * SC))
+if ARGS.size:
+    W, H = [int(v) for v in ARGS.size.lower().split("x")]
+    SC = H / 1920.0
 SRC = ARGS.wav
 OUT = ARGS.out
 LOOP = max(1, ARGS.loop)
