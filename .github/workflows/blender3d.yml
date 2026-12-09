@@ -4,45 +4,98 @@ on:
   workflow_dispatch:
     inputs:
       frames:
-        description: "frames for the low-res motion clip"
-        default: "48"
+        description: "total frames for the 1080x1920 sharded clip"
+        default: "120"
+      samples:
+        description: "cycles samples"
+        default: "16"
 
 jobs:
-  render3d:
+  single:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-
-      - name: Install blender
+      - name: Install blender + ffmpeg
         run: |
           T0=$(date +%s)
           sudo apt-get update -qq
-          sudo apt-get install -y -qq blender > /dev/null
-          echo "blender apt install: $(( $(date +%s) - T0 ))s"
-          blender --version | head -3
-
-      - name: 3D still at 1080x1920 (quality benchmark)
+          sudo apt-get install -y -qq blender ffmpeg > /dev/null
+          echo "apt install (blender+ffmpeg): $(( $(date +%s) - T0 ))s"
+          blender --version | head -2
+      - name: One 1080x1920 frame (quality benchmark)
         run: |
           T0=$(date +%s)
-          blender -b -P blender/scene.py -- out/still 1080 1920 32 1 30 2>&1 | tail -3
-          echo "one 1080x1920 frame @32 samples: $(( $(date +%s) - T0 ))s"
-
-      - name: 3D clip at 540x960 (motion)
+          blender -b -P blender/scene.py -- out/still 1080 1920 32 1 30 2>&1 | tail -2
+          echo "ONE_FRAME_1080x1920_32spp: $(( $(date +%s) - T0 ))s"
+      - name: 48-frame clip at 540x960
         run: |
           T0=$(date +%s)
-          blender -b -P blender/scene.py -- out/anim 540 960 8 "${{ inputs.frames }}" 24 2>&1 | tail -3
-          echo "clip ${{ inputs.frames }} frames @540x960 8spp: $(( $(date +%s) - T0 ))s"
+          blender -b -P blender/scene.py -- out/anim 540 960 8 48 24 2>&1 | tail -2
+          echo "CLIP_48f_540x960_8spp: $(( $(date +%s) - T0 ))s"
           ffmpeg -y -hide_banner -loglevel error -framerate 24 -i out/anim/f_%04d.png \
-            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p out/clip3d.mp4
-          cp out/anim/f_0001.png out/still3d.png
-          ls -l out/
-
+            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p out/clip3d-540x960.mp4
+          cp out/still/f_0001.png out/still3d-1080x1920.png
       - uses: actions/upload-artifact@v4
         with:
-          name: clip3d
+          name: single-runner
           path: |
-            out/clip3d.mp4
-            out/still3d.png
+            out/clip3d-540x960.mp4
+            out/still3d-1080x1920.png
           retention-days: 7
+
+  shard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install blender
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender > /dev/null
+      - name: Render shard
+        run: |
+          TOTAL="${{ inputs.frames || '120' }}"
+          PER=$(( (TOTAL + 8 - 1) / 8 ))
+          START=$(( ${{ matrix.shard }} * PER + 1 ))
+          T0=$(date +%s)
+          echo "shard ${{ matrix.shard }}: frames $START..$(( START + PER - 1 )) at 1080x1920"
+          blender -b -P blender/scene.py -- out/anim 1080 1920 "${{ inputs.samples || '16' }}" "$PER" 24 "$START" 2>&1 | tail -2
+          echo "SHARD_RENDER: $(( $(date +%s) - T0 ))s"
+          ls out/anim | wc -l
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shard-${{ matrix.shard }}
+          path: out/anim
+          retention-days: 1
           if-no-files-found: error
+
+  assemble:
+    needs: shard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          merge-multiple: true
+          path: frames
+      - name: Encode
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ls frames | wc -l
+          ffmpeg -y -hide_banner -loglevel error -framerate 24 -i frames/f_%04d.png \
+            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p out/clip3d-1080x1920-sharded.mp4
+          ffprobe -v error -show_entries format=duration:stream=width,height -of default=nw=1 out/clip3d-1080x1920-sharded.mp4
+          cp frames/f_0025.png out/still3d-sharded.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sharded-1080x1920
+          path: |
+            out/clip3d-1080x1920-sharded.mp4
+            out/still3d-sharded.png
+          retention-days: 7

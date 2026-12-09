@@ -4,6 +4,7 @@ import bpy, sys, os, math
 
 argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 outdir, rx, ry, samples, frames, fps = argv[0], int(argv[1]), int(argv[2]), int(argv[3]), int(argv[4]), int(argv[5])
+start = int(argv[6]) if len(argv) > 6 else 1
 os.makedirs(outdir, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -51,7 +52,7 @@ sc.world.node_tree.nodes["Background"].inputs[0].default_value = (0.05, 0.06, 0.
 # a little motion so it is an animation, not a still
 body.keyframe_insert("location", frame=1)
 head.keyframe_insert("location", frame=1)
-for f, dz in ((1, 0.0), (frames // 2, 0.06), (frames, 0.0)):
+for f, dz in ((1, 0.0), (24, 0.06), (48, 0.0)):
     body.location.z = 1.15 + dz
     head.location.z = 2.25 + dz
     body.keyframe_insert("location", frame=f)
@@ -64,7 +65,7 @@ sc.cycles.use_denoising = True
 sc.render.resolution_x, sc.render.resolution_y = rx, ry
 sc.render.resolution_percentage = 100
 sc.render.fps = fps
-sc.frame_start, sc.frame_end = 1, frames
+sc.frame_start, sc.frame_end = start, start + frames - 1
 sc.render.image_settings.file_format = "PNG"
 sc.render.filepath = os.path.join(outdir, "f_")
 bpy.ops.render.render(animation=True)
