@@ -72,15 +72,16 @@ for _s in range(1, NSEC + 1):
 TOTAL = _t
 NF = int(round(TOTAL * FPS))
 
-TITLE_OUT = 2.3          # title card fully gone by this many seconds
-TITLE_IN = 1.6
+TITLE_HOLD = 1.45        # the card owns the frame until here
+TITLE_OUT = 1.62         # title card fully gone by this many seconds
+TITLE_IN = TITLE_HOLD
 
 
 def title_card(img, t):
-    """Opening title card: channel name and film title, over the first seconds."""
+    """Opening title card: channel name and film title, alone on the frame."""
     if t > TITLE_OUT:
         return
-    a = 1.0 if t <= TITLE_IN else 1.0 - k.ease((t - TITLE_IN) / (TITLE_OUT - TITLE_IN))
+    a = 1.0 if t <= TITLE_HOLD else 1.0 - k.ease((t - TITLE_HOLD) / (TITLE_OUT - TITLE_HOLD))
     if a <= 0:
         return
     d = k._d(img)
@@ -123,10 +124,12 @@ def frame(t):
         s.SECTIONS[sec - 1](img, local, max(1, LINES[str(sec)]["frames"]))
     img = camera(img, sec, local)
     with k.layer(img):
-        k.brand(img)
+        # the title card owns the opening; the chrome fades in behind it
+        ov = min(1.0, max(0.0, (t - TITLE_HOLD) / 0.45))
+        k.brand(img, alpha=ov)
         num, lab = s.PILLS[sec - 1]
-        k.pill(img, lab, num, alpha=min(1.0, max(0.0, (t - 0.2) / 0.4)))
-        ln = active_line(sec, t - STARTS[sec - 1])
+        k.pill(img, lab, num, alpha=ov)
+        ln = active_line(sec, t - STARTS[sec - 1]) if t >= TITLE_HOLD else None
         if ln:
             p = k.seg((t - STARTS[sec - 1]) * FPS, ln.get("f_start", int(ln["start"] * FPS)) - 4,
                       int(ln["start"] * FPS) + 8)
