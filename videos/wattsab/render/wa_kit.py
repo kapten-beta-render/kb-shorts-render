@@ -101,8 +101,55 @@ def _surface(img):
     return CUR.l if CUR is not None else img
 
 
+_INKC = {}
+
+
+def ink(fnt, s):
+    """True ink box of s (RTL, drawn at the origin): (dx0, dy0, dx1, dy1).
+
+    getlength() under-measures shaped Arabic by about a tenth, so every box
+    drawn around text is sized from this instead of from the advance.
+    """
+    key = (getattr(fnt, "path", ""), fnt.size, s)
+    hit = _INKC.get(key)
+    if hit is not None:
+        return hit
+    pad = 90
+    w = int(fnt.getlength(s, **RTL)) + 2 * pad
+    h = int(fnt.size * 3.4) + 2 * pad
+    tmp = Image.new("L", (max(w, 8), max(h, 8)), 0)
+    ImageDraw.Draw(tmp).text((pad, pad), s, font=fnt, fill=255, **RTL)
+    bb = tmp.getbbox()
+    out = (0, 0, 0, 0) if bb is None else (bb[0] - pad, bb[1] - pad,
+                                           bb[2] - pad, bb[3] - pad)
+    _INKC[key] = out
+    return out
+
+
 def tw(text, fnt):
-    return fnt.getlength(text, **RTL)
+    b = ink(fnt, text)
+    return float(b[2] - b[0])
+
+
+def ink_h(text, fnt):
+    b = ink(fnt, text)
+    return float(b[3] - b[1])
+
+
+def tink(img, s, fnt, xy, fill, align="l", alpha=1.0, glow=0.0, glow_col=None):
+    """Draw s so its ink box lands where asked: left edge, right edge or centre
+    at xy[0], ink top at xy[1]."""
+    if not s or alpha <= 0:
+        return
+    b = ink(fnt, s)
+    if align == "r":
+        x = xy[0] - b[2]
+    elif align == "c":
+        x = xy[0] - (b[0] + b[2]) / 2.0
+    else:
+        x = xy[0] - b[0]
+    text(img, s, fnt, (x, xy[1] - b[1]), fill, align="l", alpha=alpha,
+         glow=glow, glow_col=glow_col)
 
 
 def text(img, s, fnt, xy, fill, align="l", alpha=1.0, glow=0.0, glow_col=None):
@@ -229,6 +276,8 @@ BRAND = "KAPTEN BETA"
 
 
 def brand(img, alpha=1.0, x=64, y=44):
+    if alpha <= 0:
+        return
     d = _d(img)
     f = num(30)
     text(img, BRAND, f, (x, y), INK, alpha=alpha)
@@ -244,16 +293,21 @@ def pill(img, label, n, alpha=1.0, x=W - 64, y=44):
     d = _d(img)
     f = ui(34)
     fn = num(34)
-    wn = tw(str(n), fn)
-    wl = tw(label, f)
-    w = int(wn + wl + 78)
+    lw = tw(label, f)
+    lh = ink_h(label, f)
+    nh = ink_h(str(n), fn)
+    padx, pady, gap, badge = 26, 15, 15, 44
+    h = int(max(badge + 2 * pady, lh + 2 * pady))
+    w = int(padx + badge + gap + lw + padx)
     x0 = x - w
-    d.rounded_rectangle([x0, y, x, y + 56], radius=28,
+    d.rounded_rectangle([x0, y, x, y + h], radius=h // 2,
                         fill=(20, 16, 10, int(235 * alpha)),
                         outline=acol(AMBER, 0.8 * alpha), width=2)
-    d.ellipse([x0 + 8, y + 8, x0 + 48, y + 48], fill=acol(AMBER, alpha))
-    text(img, str(n), fn, (x0 + 28, y + 10), (24, 18, 8), align="c", alpha=alpha)
-    text(img, label, f, (x - 22, y + 8), PALE, align="r", alpha=alpha)
+    by = y + (h - badge) / 2.0
+    d.ellipse([x0 + padx, by, x0 + padx + badge, by + badge], fill=acol(AMBER, alpha))
+    tink(img, str(n), fn, (x0 + padx + badge / 2.0, by + (badge - nh) / 2.0),
+         (24, 18, 8), align="c", alpha=alpha)
+    tink(img, label, f, (x - padx, y + (h - lh) / 2.0), PALE, align="r", alpha=alpha)
 
 
 def progress(img, t, total, alpha=1.0):
@@ -281,29 +335,50 @@ def progress(img, t, total, alpha=1.0):
         d.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=acol((255, 255, 255), 0.75 * alpha))
 
 
-def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096):
-    """Caption bottom-left, right-aligned, last (leftmost) word boxed."""
+def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096, maxw=1010,
+            padx=18, pady=13):
+    """Caption bottom-left, right-aligned, last (leftmost) word boxed.
+
+    Sized from the measured ink: shrink a little, then wrap onto a second
+    line rather than run off the frame.
+    """
     if not s or alpha <= 0:
         return
     f = ui(size)
-    w = tw(s, f)
-    if w > 1010:
-        size = int(size * 1010 / w)
-        f = ui(size)
-        w = tw(s, f)
-    q = ease(p)
     words = s.split(" ")
+    while tw(s, f) > maxw and size > 40:
+        size -= 2
+        f = ui(size)
+    lines = [s]
+    if tw(s, f) > maxw:
+        best = None
+        for i in range(1, len(words)):
+            a, b = " ".join(words[:i]), " ".join(words[i:])
+            m = max(tw(a, f), tw(b, f))
+            if best is None or m < best[0]:
+                best = (m, a, b)
+        if best and best[0] <= maxw:
+            lines = [best[1], best[2]]
+        else:
+            while tw(s, f) > maxw and size > 26:
+                size -= 1
+                f = ui(size)
+    lead = int(size * 1.42)
+    base = y - (len(lines) - 1) * lead
+    q = ease(p)
     if q < 0.999:
         vis = max(1, int(round(len(words) * q)))
-        s2 = " ".join(words[:vis])
-        text(img, s2, f, (right, y), INK, align="r", alpha=alpha)
+        tink(img, " ".join(words[:vis]), f, (right, base), INK, align="r", alpha=alpha)
         return
-    x0 = right - w
+    for i, ln in enumerate(lines):
+        tink(img, ln, f, (right, base + i * lead), INK, align="r", alpha=alpha)
+    last = lines[-1]
+    ww = tw(last.split(" ")[-1], f)
+    lx = right - tw(last, f)
+    yy = base + (len(lines) - 1) * lead
+    bx0, bx1 = lx - padx, lx + ww + padx
+    by0, by1 = yy - pady, yy + ink_h(last, f) + pady
     d = _d(img)
-    word = words[-1]
-    bb = f.getbbox(word, **RTL)
-    bx0, bx1 = x0 - 16, x0 + bb[2] + 18
-    by0, by1 = y + bb[1] - 12, y + bb[3] + 10
     step = 14
     col = acol(AMBER, 0.92 * alpha)
     x = bx0
@@ -311,12 +386,11 @@ def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096):
         d.line([(x, by0), (min(bx1, x + 7), by0)], fill=col, width=3)
         d.line([(x, by1), (min(bx1, x + 7), by1)], fill=col, width=3)
         x += step
-    yy = by0
-    while yy < by1:
-        d.line([(bx0, yy), (bx0, min(by1, yy + 7))], fill=col, width=3)
-        d.line([(bx1, yy), (bx1, min(by1, yy + 7))], fill=col, width=3)
-        yy += step
-    text(img, s, f, (right, y), INK, align="r", alpha=alpha)
+    yy2 = by0
+    while yy2 < by1:
+        d.line([(bx0, yy2), (bx0, min(by1, yy2 + 7))], fill=col, width=3)
+        d.line([(bx1, yy2), (bx1, min(by1, yy2 + 7))], fill=col, width=3)
+        yy2 += step
 
 
 def headline(img, lines, y=200, size=88, alpha=1.0, p=1.0, amber_from=1):
@@ -329,18 +403,18 @@ def headline(img, lines, y=200, size=88, alpha=1.0, p=1.0, amber_from=1):
             continue
         col = AMBER_HI if i >= amber_from else INK
         dy = int((1 - q) * 26)
-        text(img, ln, f, (1024, y + i * int(size * 1.42) + dy), col, align="r",
+        tink(img, ln, f, (1024, y + i * int(size * 1.42) + dy), col, align="r",
              alpha=alpha * q, glow=10 if i >= amber_from else 0, glow_col=AMBER)
 
 
 def subline(img, s, y, size=44, alpha=1.0, color=PALE, right=1024):
-    if PORTRAIT:
+    if PORTRAIT or alpha <= 0:
         return
-    text(img, s, ui(size), (right, y), color, align="r", alpha=alpha)
+    tink(img, s, ui(size), (right, y), color, align="r", alpha=alpha)
 
 
 def steplist(img, items, active=None, y=560, size=44, right=1024, alpha=1.0):
-    if PORTRAIT:
+    if PORTRAIT or alpha <= 0:
         return
     d = _d(img)
     f = ui(size)
@@ -354,7 +428,7 @@ def steplist(img, items, active=None, y=560, size=44, right=1024, alpha=1.0):
                   fill=acol(AMBER, a) if on else (26, 34, 50, int(255 * a)))
         text(img, str(i + 1), fn, (right - 20, cy - 18), (20, 14, 6) if on else PALE,
              align="c", alpha=a)
-        text(img, lab, f, (right - 62, yy), PALE if on else GREY, align="r", alpha=a)
+        tink(img, lab, f, (right - 62, yy), PALE if on else GREY, align="r", alpha=a)
         yy += int(size * 1.36)
     return yy
 
@@ -364,15 +438,27 @@ PX0, PY0, PX1, PY1 = 1188, 150, 1748, 1010
 
 
 def phone(img, alpha=1.0):
-    d = _d(img)
-    d.rounded_rectangle([PX0 - 14, PY0 - 14, PX1 + 14, PY1 + 14], radius=54,
-                        fill=acol((9, 12, 20), alpha),
-                        outline=acol((58, 74, 104), 0.8 * alpha), width=3)
-    d.rounded_rectangle([PX0, PY0, PX1, PY1], radius=44, fill=acol(SCREEN_BG, alpha))
+    """The handset. Own layer, composited at once, so everything drawn on the
+    white screen after this blends against the screen and not the field."""
+    if alpha <= 0:
+        return (PX0, PY0, PX1, PY1)
+    with layer(img):
+        d = _d(img)
+        d.rounded_rectangle([PX0 - 14, PY0 - 14, PX1 + 14, PY1 + 14], radius=54,
+                            fill=acol((9, 12, 20), alpha),
+                            outline=acol((58, 74, 104), 0.8 * alpha), width=3)
+        d.rounded_rectangle([PX0, PY0, PX1, PY1], radius=44, fill=acol(SCREEN_BG, alpha))
     return (PX0, PY0, PX1, PY1)
 
 
 def status_bar(img, alpha=1.0):
+    if alpha <= 0:
+        return
+    with layer(img):
+        _status_bar(img, alpha)
+
+
+def _status_bar(img, alpha):
     d = _d(img)
     f = num(24)
     text(img, "9:41", f, (PX0 + 34, PY0 + 18), SCREEN_INK, alpha=alpha)
@@ -386,9 +472,11 @@ def status_bar(img, alpha=1.0):
 
 
 def app_bar(img, title, alpha=1.0, y=None, back=True):
+    if alpha <= 0:
+        return (PY0 + 58 if y is None else y) + 62
     d = _d(img)
     y = PY0 + 58 if y is None else y
-    text(img, title, ui(40), (PX0 + 92, y), SCREEN_INK, align="l", alpha=alpha)
+    tink(img, title, ui(40), (PX0 + 92, y), SCREEN_INK, align="l", alpha=alpha)
     if back:
         cx, cy = PX0 + 56, y + 26
         d.line([(cx + 12, cy - 16), (cx - 6, cy), (cx + 12, cy + 16)],
@@ -398,6 +486,8 @@ def app_bar(img, title, alpha=1.0, y=None, back=True):
 
 def srow(img, y, label, sub=None, alpha=1.0, h=104, icon=None, right_txt=None,
          chevron=True, hot=False, x0=None, x1=None):
+    if alpha <= 0:
+        return y + h
     d = _d(img)
     x0 = PX0 + 22 if x0 is None else x0
     x1 = PX1 - 22 if x1 is None else x1
@@ -414,12 +504,12 @@ def srow(img, y, label, sub=None, alpha=1.0, h=104, icon=None, right_txt=None,
         right = x1 - 88
     else:
         right = x1 - 10
-    text(img, label, ui(34), (right, y + (18 if sub else 30)), SCREEN_INK,
+    tink(img, label, ui(34), (right, y + (18 if sub else 30)), SCREEN_INK,
          align="r", alpha=alpha)
     if sub:
-        text(img, sub, ui(26), (right, y + 58), SCREEN_GREY, align="r", alpha=alpha)
+        tink(img, sub, ui(26), (right, y + 58), SCREEN_GREY, align="r", alpha=alpha)
     if right_txt:
-        text(img, right_txt, ui(30), (x0 + 24, y + 30), SCREEN_GREY, align="l", alpha=alpha)
+        tink(img, right_txt, ui(30), (x0 + 24, y + 30), SCREEN_GREY, align="l", alpha=alpha)
     if chevron:
         cx, cy = x0 + 12, y + h // 2
         d.line([(cx - 6, cy - 14), (cx + 8, cy), (cx - 6, cy + 14)],
@@ -429,6 +519,8 @@ def srow(img, y, label, sub=None, alpha=1.0, h=104, icon=None, right_txt=None,
 
 
 def toggle(img, x, y, state, alpha=1.0, w=96, h=54):
+    if alpha <= 0:
+        return
     d = _d(img)
     on = state > 0.5
     d.rounded_rectangle([x, y, x + w, y + h], radius=h // 2,
@@ -439,6 +531,8 @@ def toggle(img, x, y, state, alpha=1.0, w=96, h=54):
 
 
 def chips(img, y, labels, active=0, alpha=1.0, x_right=None):
+    if alpha <= 0:
+        return
     d = _d(img)
     f = ui(28)
     x = (PX1 - 22) if x_right is None else x_right
@@ -449,16 +543,19 @@ def chips(img, y, labels, active=0, alpha=1.0, x_right=None):
         d.rounded_rectangle([x0, y, x, y + 54], radius=27,
                             fill=acol((255, 240, 214) if on else (255, 255, 255), alpha),
                             outline=acol(AMBER if on else SCREEN_LINE, alpha), width=2)
-        text(img, lab, f, (x0 + 22, y + 8), (150, 96, 12) if on else SCREEN_GREY, alpha=alpha)
+        tink(img, lab, f, (x0 + 22, y + (54 - ink_h(lab, f)) / 2.0),
+             (150, 96, 12) if on else SCREEN_GREY, alpha=alpha)
         x = x0 - 12
 
 
 def sizebar(img, y, label, size_txt, frac, alpha=1.0, color=AMBER, h=18):
+    if alpha <= 0:
+        return y + 46 + h + 26
     d = _d(img)
     x0, x1 = PX0 + 34, PX1 - 34
-    text(img, label, ui(30), (x1, y), SCREEN_INK, align="r", alpha=alpha)
+    tink(img, label, ui(30), (x1, y), SCREEN_INK, align="r", alpha=alpha)
     if size_txt:
-        text(img, size_txt, ui(28), (x0, y + 2), SCREEN_GREY, align="l", alpha=alpha)
+        tink(img, size_txt, ui(28), (x0, y + 2), SCREEN_GREY, align="l", alpha=alpha)
     d.rounded_rectangle([x0, y + 46, x1, y + 46 + h], radius=h // 2,
                         fill=acol((232, 236, 243), alpha))
     d.rounded_rectangle([x1 - (x1 - x0) * frac, y + 46, x1, y + 46 + h], radius=h // 2,
@@ -467,10 +564,13 @@ def sizebar(img, y, label, size_txt, frac, alpha=1.0, color=AMBER, h=18):
 
 
 def button(img, cx, cy, label, w=360, h=84, fill=AMBER, fg=(24, 18, 8), alpha=1.0, size=34):
+    if alpha <= 0:
+        return
     d = _d(img)
+    f = ui(size)
     d.rounded_rectangle([cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2], radius=h // 2,
                         fill=acol(fill, alpha))
-    text(img, label, ui(size), (cx, cy - size * 0.72), fg, align="c", alpha=alpha)
+    tink(img, label, f, (cx, cy - ink_h(label, f) / 2.0), fg, align="c", alpha=alpha)
 
 
 def tap(img, cx, cy, p, alpha=1.0):
@@ -493,13 +593,23 @@ def check(img, cx, cy, p, alpha=1.0, r=22):
                fill=acol((255, 255, 255), alpha), width=5)
 
 
-def callout(img, s, x, y, w=520, alpha=1.0, color=AMBER, size=34, h=96):
+def callout(img, s, x, y, w=520, alpha=1.0, color=AMBER, size=34, h=None,
+            padx=24, pady=18, align="r"):
+    """Dark callout box sized around its measured text."""
+    if alpha <= 0:
+        return
     d = _d(img)
     f = ui(size)
+    if h is None:
+        h = int(ink_h(s, f) + 2 * pady)
     d.rounded_rectangle([x, y, x + w, y + h], radius=22,
                         fill=(20, 26, 38, int(240 * alpha)),
                         outline=acol(color, 0.9 * alpha), width=3)
-    text(img, s, f, (x + w - 24, y + (h - size * 1.35) / 2), PALE, align="r", alpha=alpha)
+    ty = y + (h - ink_h(s, f)) / 2.0
+    if align == "c":
+        tink(img, s, f, (x + w / 2.0, ty), PALE, align="c", alpha=alpha)
+    else:
+        tink(img, s, f, (x + w - padx, ty), PALE, align="r", alpha=alpha)
 
 
 def arrow(img, p0, p1, p2, p=1.0, alpha=1.0, color=AMBER, width=5):
