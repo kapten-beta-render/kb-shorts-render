@@ -134,7 +134,7 @@ jobs:
           T0=$(date +%s)
           ls segs | sort -V | head -3; echo "segments: $(ls segs | wc -l)"
           : > list.txt
-          for i in $(seq 0 19); do echo "file 'segs/seg-$NAME-$i.mp4'" >> list.txt; done
+          for i in $(seq 0 19); do echo "file 'segs/out-$NAME-$i.mp4'" >> list.txt; done
           ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i list.txt -c copy out/video-$NAME.mp4
           # audio: intro + film + outro, resampled to 48k stereo, in timeline order
           ffmpeg -y -hide_banner -loglevel error \
