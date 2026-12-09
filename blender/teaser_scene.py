@@ -46,16 +46,20 @@ W, H, D = 0.74, 1.52, 0.085   # phone half sizes in metres-ish units
 
 
 def rounded(size, loc, material, bevel=0.045, rot=(0, 0, 0), segments=6):
-    bpy.ops.mesh.primitive_cube_add(size=1.0)
+    # size = full width/height/depth in scene units
+    hx, hy, hz = size[0] / 2, size[1] / 2, size[2] / 2
+    bpy.ops.mesh.primitive_cube_add(size=2.0)
     o = bpy.context.object
-    o.scale = (size[0] / 2, size[1] / 2, size[2] / 2)
+    o.scale = (hx, hy, hz)
     o.location = loc
     o.rotation_euler = rot
     o.data.materials.append(material)
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     b = o.modifiers.new("bev", 'BEVEL')
-    b.width = bevel
+    b.width = max(0.001, min(bevel, 0.45 * min(hx, hy, hz)))
     b.segments = segments
     b.limit_method = 'ANGLE'
+    b.use_clamp_overlap = True
     bpy.ops.object.shade_smooth()
     return o
 
@@ -153,12 +157,12 @@ world.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.0
 world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
 
 # ---- camera ----------------------------------------------------------------
-bpy.ops.object.camera_add(location=(0.95, -3.1, 1.55), rotation=(0, 0, 0))
+bpy.ops.object.camera_add(location=(0.85, -2.9, 1.55), rotation=(0, 0, 0))
 cam = bpy.context.object
 sc.camera = cam
-cam.data.lens = 85
+cam.data.lens = 70
 cam.data.dof.use_dof = True
-cam.data.dof.focus_distance = 3.25
+cam.data.dof.focus_distance = 3.2
 cam.data.dof.aperture_fstop = 2.4
 tgt = bpy.data.objects.new("tgt", None)
 bpy.context.collection.objects.link(tgt)
