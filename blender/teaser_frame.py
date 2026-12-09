@@ -109,13 +109,13 @@ def area(loc, rot, energy, size, color, shape='SQUARE'):
 
 area((1.7, -2.4, 2.6), (math.radians(58), 0, math.radians(36)), 420, 2.2, (1.0, 0.92, 0.80))
 area((-2.3, -1.4, 1.9), (math.radians(76), 0, math.radians(-58)), 220, 2.0, (0.60, 0.74, 1.0))
-area((0.0, 2.4, 2.3), (math.radians(118), 0, 0), 520, 1.4, (0.55, 0.72, 1.0))
+area((0.0, 2.4, 2.3), (math.radians(118), 0, 0), 420, 0.8, (0.55, 0.72, 1.0))
 area((0.0, -1.6, 3.4), (math.radians(18), 0, 0), 120, 0.5, (1.0, 0.74, 0.38), shape='RECTANGLE')
 bpy.context.object.data.size_y = 3.0
 area((-1.4, -0.4, 0.35), (math.radians(100), 0, math.radians(-40)), 60, 1.0, (1.0, 0.85, 0.70))
 area((-2.7, -0.9, 2.1), (math.radians(74), 0, math.radians(-64)), 340, 0.7, (0.86, 0.92, 1.0))   # crisp edge rim
-area((0.0, 0.2, 4.2), (0, 0, 0), 300, 3.0, (0.75, 0.84, 1.0))                                    # soft top, floor shadow
-area((-1.9, -1.9, 2.9), (math.radians(52), 0, math.radians(-45)), 260, 0.35, (1.0, 1.0, 1.0))     # narrow glass streak
+area((0.0, 0.2, 4.2), (0, 0, 0), 320, 1.2, (0.75, 0.84, 1.0))                                    # soft top, floor shadow
+area((-2.4, -1.6, 3.0), (math.radians(52), 0, math.radians(-45)), 900, 0.10, (1.0, 1.0, 1.0))     # narrow glass streak
 
 world = bpy.data.worlds.new("w")
 sc.world = world
