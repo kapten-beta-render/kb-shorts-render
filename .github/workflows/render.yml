@@ -1,0 +1,59 @@
+name: render
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      scale:
+        description: "resolution multiplier (1 = 1080x1920, 2 = 2160x3840)"
+        default: "1"
+      loop:
+        description: "repeat the sequence N times to lengthen the clip"
+        default: "1"
+      watermark:
+        description: "small watermark text (empty = none)"
+        default: "kb ci"
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Runner info
+        run: |
+          echo "queued->started: $(date -u +%FT%TZ)"
+          nproc; free -m | head -2
+
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          python -m pip install --quiet --upgrade pip pillow
+          python -c "from PIL import features; print('pillow raqm (complex text / Arabic shaping):', features.check('raqm'))"
+          ffmpeg -version | head -1
+
+      - name: Render
+        run: |
+          python render.py --out out/short.mp4 --scale "${{ inputs.scale || '1' }}" \
+            --loop "${{ inputs.loop || '1' }}" --watermark "${{ inputs.watermark || 'kb ci' }}"
+          ffprobe -v error -show_entries format=duration:stream=codec_name,width,height \
+            -of default=nw=1 out/short.mp4
+
+      - name: Stills
+        run: |
+          python render.py --stills 0.55,4.58 --out out/still.mp4 --scale "${{ inputs.scale || '1' }}"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: short-mp4
+          path: |
+            out/*.mp4
+            out/*.png
+          retention-days: 7
+          if-no-files-found: error
