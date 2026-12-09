@@ -115,8 +115,10 @@ def ink(fnt, s):
     if hit is not None:
         return hit
     pad = 90
-    w = int(fnt.getlength(s, **RTL)) + 2 * pad
-    h = int(fnt.size * 3.4) + 2 * pad
+    # the canvas has to be roomier than the advance, or a long string is
+    # clipped and its ink box comes back short
+    w = int(fnt.getlength(s, **RTL) * 1.5) + 2 * pad
+    h = int(fnt.size * 3.6) + 2 * pad
     tmp = Image.new("L", (max(w, 8), max(h, 8)), 0)
     ImageDraw.Draw(tmp).text((pad, pad), s, font=fnt, fill=255, **RTL)
     bb = tmp.getbbox()
@@ -370,12 +372,22 @@ def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096, maxw=1010,
         vis = max(1, int(round(len(words) * q)))
         tink(img, " ".join(words[:vis]), f, (right, base), INK, align="r", alpha=alpha)
         return
-    for i, ln in enumerate(lines):
+    for i, ln in enumerate(lines[:-1]):
         tink(img, ln, f, (right, base + i * lead), INK, align="r", alpha=alpha)
     last = lines[-1]
-    ww = tw(last.split(" ")[-1], f)
-    lx = right - tw(last, f)
+    words_l = last.split(" ")
+    word = words_l[-1]
+    prefix = " ".join(words_l[:-1])
+    ww = tw(word, f)
+    lw = tw(last, f)
     yy = base + (len(lines) - 1) * lead
+    lx = right - lw
+    # film 1 tints the boxed word itself, so the highlight reads at a glance.
+    # The word is drawn once, from its own measured ink: a white copy under an
+    # amber one drifts, because a word shapes differently alone than in a line.
+    if prefix:
+        tink(img, prefix, f, (right, yy), INK, align="r", alpha=alpha)
+    tink(img, word, f, (lx, yy), AMBER, align="l", alpha=alpha)
     bx0, bx1 = lx - padx, lx + ww + padx
     by0, by1 = yy - pady, yy + ink_h(last, f) + pady
     d = _d(img)
