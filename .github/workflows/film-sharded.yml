@@ -67,6 +67,7 @@ jobs:
           path: segs
       - name: Concat + audio
         run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           mkdir -p out
           T0=$(date +%s)
           ls segs | sort -V | head -3; ls segs | wc -l
