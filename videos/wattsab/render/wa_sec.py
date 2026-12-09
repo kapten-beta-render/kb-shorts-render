@@ -11,7 +11,7 @@ import wa_kit as k
 from wa_kit import (AMBER, AMBER_HI, CYAN, GREEN, GREY, INK, PALE, RED,
                     SCREEN_GREY, SCREEN_INK, W, H)
 
-STEPS = ["إدارة المساحة", "التنزيل التلقائي", "الجروبات", "النسخة الاحتياطية", "الكاش"]
+STEPS = ["التنزيل التلقائي", "إدارة المساحة", "الجروبات", "الاستوديو", "الكاش"]
 
 
 def _p(f, n, a=0.0, b=1.0):
@@ -91,9 +91,9 @@ def sec2(img, f, n):
 
 # ------------------------------------------------------------------ sec 3
 def sec3(img, f, n):
-    k.headline(img, ["أول خطوة:", "إدارة المساحة"], y=180, size=80,
+    k.headline(img, ["تاني خطوة:", "إدارة المساحة"], y=180, size=80,
                p=_p(f, n, 0.0, 0.7), amber_from=1)
-    k.steplist(img, STEPS, active=1, y=500, size=40, alpha=_p(f, n, 0.6, 1.4))
+    k.steplist(img, STEPS, active=2, y=500, size=40, alpha=_p(f, n, 0.6, 1.4))
 
     k.phone(img, alpha=_p(f, n, 0.0, 0.4))
     k.status_bar(img)
@@ -123,9 +123,9 @@ def sec3(img, f, n):
 
 # ------------------------------------------------------------------ sec 4
 def sec4(img, f, n):
-    k.headline(img, ["تاني خطوة:", "التنزيل التلقائي"], y=180, size=80,
+    k.headline(img, ["أول خطوة:", "التنزيل التلقائي"], y=180, size=80,
                p=_p(f, n, 0.0, 0.7), amber_from=1)
-    k.steplist(img, STEPS, active=2, y=500, size=40, alpha=_p(f, n, 0.6, 1.4))
+    k.steplist(img, STEPS, active=1, y=500, size=40, alpha=_p(f, n, 0.6, 1.4))
 
     k.phone(img, alpha=_p(f, n, 0.0, 0.4))
     k.status_bar(img)
@@ -137,23 +137,23 @@ def sec4(img, f, n):
     for c, lab in enumerate(cols):
         k.text(img, lab, k.ui(24), (x0 + c * cw + 32, y + 6), SCREEN_GREY, align="c",
                alpha=_p(f, n, 0.6, 1.2))
-    types = ["صور", "رسايل صوتية", "فيديوهات"]
-    yy = y + 56
+    types = ["صور", "رسايل صوتية", "فيديوهات", "مستندات"]
+    yy = y + 60
     for r, tname in enumerate(types):
-        rowa = _p(f, n, 1.0 + r * 0.5, 1.6 + r * 0.5)
-        k.text(img, tname, k.ui(28), (k.PX1 - 30, yy + 8), SCREEN_INK, align="r", alpha=rowa)
+        rowa = _p(f, n, 1.0 + r * 0.45, 1.6 + r * 0.45)
+        k.text(img, tname, k.ui(28), (k.PX1 - 30, yy + 14), SCREEN_INK, align="r", alpha=rowa)
         for c in range(3):
             on = 1.0
             if r == 2:
                 off = _p(f, n, 4.2 + c * 0.9, 4.9 + c * 0.9)
                 on = 1.0 - off
-            k.toggle(img, x0 + c * cw, yy + 2, on, alpha=rowa, w=66, h=40)
-        d.line([(x0, yy + 74), (k.PX1 - 30, yy + 74)],
+            k.toggle(img, x0 + c * cw, yy + 6, on, alpha=rowa, w=66, h=40)
+        d.line([(x0, yy + 88), (k.PX1 - 30, yy + 88)],
                fill=(228, 232, 240, int(255 * rowa)), width=2)
-        yy += 92
-    k.callout(img, "شيل علامة الفيديوهات من التلاتة", k.PX0 + 30, yy + 24, w=490,
-              alpha=_p(f, n, 7.0, 7.8), size=28, h=84)
-    k.text(img, "ظهور الوسائط مش بيوفر مساحة", k.ui(26), (k.PX0 + 280, yy + 132),
+        yy += 108
+    k.callout(img, "شيل علامة الفيديوهات من التلاتة", k.PX0 + 30, k.PY1 - 232, w=490,
+              alpha=_p(f, n, 7.0, 7.8), size=28, h=88)
+    k.text(img, "ظهور الوسائط مش بيوفر مساحة", k.ui(26), (k.PX0 + 280, k.PY1 - 116),
            SCREEN_GREY, align="c", alpha=_p(f, n, 9.0, 9.8))
 
 
@@ -196,36 +196,39 @@ def sec5(img, f, n):
 
 # ------------------------------------------------------------------ sec 6
 def sec6(img, f, n):
-    k.headline(img, ["رابع خطوة:", "النسخة الاحتياطية"], y=180, size=80,
+    k.headline(img, ["رابع خطوة:", "الاستوديو"], y=180, size=80,
                p=_p(f, n, 0.0, 0.7), amber_from=1)
     k.steplist(img, STEPS, active=4, y=500, size=40, alpha=_p(f, n, 0.6, 1.4))
 
     k.phone(img, alpha=_p(f, n, 0.0, 0.4))
     k.status_bar(img)
-    y = k.app_bar(img, "نسخ احتياطي للدردشات")
-    k.srow(img, y + 4, "نسخ احتياطي إلى Google Drive", sub="كل يوم", chevron=False,
-           alpha=_p(f, n, 0.6, 1.2))
-    yy = y + 106
-    off = _p(f, n, 3.0, 3.8)
-    lab = "تضمين مقاطع الفيديو في الدردشات"
-    lf = k.ui(26)
-    lw = k.tw(lab, lf)
-    ta = _p(f, n, 1.2, 1.8)
-    lx = k.PX1 - 34
-    k.tink(img, lab, lf, (lx, yy + 16), SCREEN_INK, align="r", alpha=ta)
-    # the switch sits left of the measured label, never on top of it
-    k.toggle(img, lx - lw - 20 - 76, yy + 8, 1.0 - off, alpha=ta, w=76, h=44)
+    y = k.app_bar(img, "الاستوديو")
+    k.chips(img, y + 2, ["الصور", "الألبومات"], active=1, alpha=_p(f, n, 0.6, 1.2))
+    yy = y + 74
+    albums = [("WhatsApp Images", "12.4 جيجا"), ("WhatsApp Videos", "8.2 جيجا")]
+    for i, (nm, sz) in enumerate(albums):
+        a = _p(f, n, 1.0 + i * 0.45, 1.6 + i * 0.45)
+        k.srow(img, yy, nm, sub=sz, alpha=a, h=92, icon=True, hot=(i == 0))
+        yy += 92
+    gy = yy + 18
     d = k._d(img)
-    d.line([(k.PX0 + 34, yy + 90), (k.PX1 - 34, yy + 90)],
-           fill=(228, 232, 240, int(255 * _p(f, n, 1.2, 1.8))), width=2)
-    k.srow(img, yy + 96, "حجم النسخة", chevron=False, alpha=_p(f, n, 1.8, 2.4))
-    q = _p(f, n, 3.8, 6.5)
-    size = 4.2 - 3.9 * q
-    txt = ("%.1f جيجا" % size) if size > 0.6 else "300 ميجا"
-    k.text(img, txt, k.ui(56), (k.PX0 + 280, yy + 208), AMBER, align="c",
-           glow=4, glow_col=AMBER)
-    k.text(img, "النسخة بقت أخف", k.ui(30), (k.PX0 + 280, yy + 286), SCREEN_GREY,
-           align="c", alpha=_p(f, n, 6.5, 7.2))
+    vanish = _p(f, n, 6.4, 8.0)
+    for i in range(6):
+        tx = k.PX0 + 34 + (i % 3) * 150
+        ty = gy + (i // 3) * 132
+        a = _p(f, n, 2.4 + i * 0.18, 3.0 + i * 0.18)
+        if i in (1, 3, 4):
+            a *= (1.0 - 0.86 * vanish)
+        if a <= 0:
+            continue
+        d.rounded_rectangle([tx, ty, tx + 130, ty + 118], radius=14,
+                            fill=((52, 66, 92) if i % 2 else (40, 96, 150)) + (int(255 * a),))
+        d.polygon([(tx + 48, ty + 42), (tx + 92, ty + 72), (tx + 48, ty + 88)],
+                  fill=(255, 255, 255, int(200 * a)))
+    k.callout(img, "امسح من الألبوم اللي مش محتاجه", k.PX0 + 30, k.PY1 - 176, w=500,
+              alpha=_p(f, n, 8.2, 9.0), size=27, h=84)
+    k.text(img, "الملف واحد، مش نسختين", k.ui(26), (k.PX0 + 280, k.PY1 - 76),
+           SCREEN_GREY, align="c", alpha=_p(f, n, 9.4, 10.2))
 
 
 # ------------------------------------------------------------------ sec 7
@@ -333,7 +336,7 @@ def sec9(img, f, n):
                (cx, y0 + bh + 20), GREY, align="c", alpha=b)
 
 
-SECTIONS = [sec1, sec2, sec3, sec4, sec5, sec6, sec7, sec8, sec9]
-PILLS = [(1, "الهوك"), (1, "السبب"), (1, "إدارة المساحة"), (2, "التنزيل التلقائي"),
-         (3, "الجروبات"), (4, "النسخة الاحتياطية"), (5, "الكاش"),
+SECTIONS = [sec1, sec2, sec4, sec3, sec5, sec6, sec7, sec8, sec9]
+PILLS = [(1, "الهوك"), (1, "السبب"), (1, "التنزيل التلقائي"), (2, "إدارة المساحة"),
+         (3, "الجروبات"), (4, "الاستوديو"), (5, "الكاش"),
          (5, "الخلاصة"), (5, "النهاية")]
