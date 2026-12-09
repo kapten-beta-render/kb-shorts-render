@@ -1,0 +1,28 @@
+name: teaser-frame
+
+on:
+  workflow_dispatch:
+
+jobs:
+  frame:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install blender + xvfb
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender xvfb libgl1-mesa-dri libegl1 mesa-utils > /dev/null
+          blender --version | head -2
+      - name: Render one EEVEE frame
+        run: |
+          mkdir -p out
+          xvfb-run -a -s "-screen 0 1280x1920x24" env LIBGL_ALWAYS_SOFTWARE=1 \
+            blender -b -P blender/teaser_frame.py -- out 1080 1920 2>&1 | tail -25
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: teaser-frame
+          path: out/frame_eevee.png
+          retention-days: 7
+          if-no-files-found: error
