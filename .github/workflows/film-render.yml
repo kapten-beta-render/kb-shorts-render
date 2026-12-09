@@ -1,48 +1,61 @@
 name: film-render
 
-# Renders a whole film (intro + body + outro on one frame timeline) by sharding the
-# frame range across runners, encoding one mp4 segment per shard, then concatenating
-# the segments losslessly and muxing the audio once.
+# Full film render on the public repo. The film assets (scenes, fonts, narration) live in
+# the PRIVATE repo kapten-beta-render/kapten-work on branch film-bundle and are fetched
+# here with a read-only deploy key held in the BUNDLE_SSH_KEY secret, so no film content
+# is ever committed to this public repo.
 #
-# The renderer contract is render_segment.sh START COUNT WIDTH HEIGHT FPS OUT.mp4.
-# Inputs come from ci-run.json (so a push can re-run with new numbers) or from the
-# manual dispatch form, which overrides it.
+# Per layout: 20 shards render disjoint frame ranges (intro 438 / film 9619 / outro 240),
+# each shard encodes its own silent mp4, then one assemble job concatenates them
+# losslessly, builds the audio track from the three wavs in order, muxes once, and
+# checks the frame count.
 
 on:
   push:
     branches: [feat/sharded-film]
     paths:
       - ".github/workflows/film-render.yml"
-      - "ci-run.json"
-      - "render_segment.sh"
+      - "render_scene.sh"
   workflow_dispatch:
+
+env:
+  BUNDLE_REPO: kapten-beta-render/kapten-work
+  BUNDLE_REF: film-bundle
+  INTRO_FRAMES: "438"
+  FILM_FRAMES: "9619"
+  OUTRO_FRAMES: "240"
+  FPS: "60"
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      total_frames: ${{ steps.i.outputs.total_frames }}
-      width: ${{ steps.i.outputs.width }}
-      height: ${{ steps.i.outputs.height }}
-      fps: ${{ steps.i.outputs.fps }}
-      loop: ${{ steps.i.outputs.loop }}
-      audio: ${{ steps.i.outputs.audio }}
-      intro: ${{ steps.i.outputs.intro }}
-      outro: ${{ steps.i.outputs.outro }}
+      shards: ${{ steps.p.outputs.shards }}
+      layouts: ${{ steps.p.outputs.layouts }}
+      total: ${{ steps.p.outputs.total }}
     steps:
-      - uses: actions/checkout@v4
-      - id: i
+      - id: p
         run: |
-          if [ -f ci-run.json ]; then cat ci-run.json; else echo '{}' > ci-run.json; fi
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json, os
-          d = json.load(open('ci-run.json'))
-          defaults = dict(total_frames=9494, width=1080, height=1920, fps=60,
-                          loop=1, audio='assets/vo-test-7s.wav', intro='', outro='')
-          inp = {k: os.environ.get(k.upper(), '') for k in defaults}
-          for k, v in defaults.items():
-              val = inp[k] or d.get(k, v)
-              print(f"{k}={val}")
+          intro, film, outro = int(os.environ['INTRO_FRAMES']), int(os.environ['FILM_FRAMES']), int(os.environ['OUTRO_FRAMES'])
+          layouts = [{"name": "land", "w": 1920, "h": 1080}, {"name": "port", "w": 1080, "h": 1920}]
+          # 20 shards per layout: 1 intro, 18 film, 1 outro
+          film_shards = 18
+          per = -(-film // film_shards)
+          shards = []
+          for L in layouts:
+              idx = 0
+              shards.append({**L, "idx": idx, "scene": "intro.html", "start": 0, "count": intro}); idx += 1
+              for k in range(film_shards):
+                  s = k * per
+                  c = min(per, film - s)
+                  if c > 0:
+                      shards.append({**L, "idx": idx, "scene": "film.html", "start": s, "count": c}); idx += 1
+              shards.append({**L, "idx": idx, "scene": "outro.html", "start": 0, "count": outro}); idx += 1
+          print("shards=" + json.dumps(shards))
+          print("layouts=" + json.dumps(layouts))
+          print("total=%d" % (intro + film + outro))
           PY
 
   shard:
@@ -52,84 +65,91 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+        include: ${{ fromJson(needs.plan.outputs.shards) }}
     steps:
-      - name: Shard start
-        run: echo "shard ${{ matrix.shard }} started $(date -u +%FT%TZ)"
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-node@v4
         with:
-          python-version: "3.12"
-      - name: Deps
-        run: |
-          python -m pip install --quiet --upgrade pip pillow
-          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-      - name: Render segment
+          node-version: "22"
+      - name: Fetch film bundle (private, read-only deploy key)
         env:
-          LOOP: ${{ needs.plan.outputs.loop }}
+          BUNDLE_SSH_KEY: ${{ secrets.BUNDLE_SSH_KEY }}
         run: |
-          TOTAL="${{ needs.plan.outputs.total_frames }}"
-          N=20
-          PER=$(( (TOTAL + N - 1) / N ))
-          START=$(( ${{ matrix.shard }} * PER ))
-          COUNT=$PER
-          LEFT=$(( TOTAL - START ))
-          if [ "$LEFT" -lt "$PER" ]; then COUNT=$LEFT; fi
+          mkdir -p ~/.ssh && printf '%s\n' "$BUNDLE_SSH_KEY" > ~/.ssh/bundle && chmod 600 ~/.ssh/bundle
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/bundle -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            git clone -q --depth 1 --branch "$BUNDLE_REF" "git@github.com:$BUNDLE_REPO.git" bundle
+          ls bundle | head -5; du -sh bundle
+      - name: Render ${{ matrix.scene }} ${{ matrix.start }}+${{ matrix.count }} (${{ matrix.name }})
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          cp render_scene.sh bundle/render_scene.sh
+          chmod +x bundle/render_scene.sh
           T0=$(date +%s)
-          echo "shard ${{ matrix.shard }}: frames $START..$(( START + COUNT - 1 )) of $TOTAL at ${{ needs.plan.outputs.width }}x${{ needs.plan.outputs.height }}@${{ needs.plan.outputs.fps }}"
-          sh ./render_segment.sh "$START" "$COUNT" "${{ needs.plan.outputs.width }}" \
-            "${{ needs.plan.outputs.height }}" "${{ needs.plan.outputs.fps }}" "out/seg-${{ matrix.shard }}.mp4"
-          echo "SEG_RENDER $(( $(date +%s) - T0 ))s frames $COUNT"
-          ls -l out/
+          cd bundle
+          ./render_scene.sh "${{ matrix.scene }}" "${{ matrix.start }}" "${{ matrix.count }}" \
+            "${{ matrix.w }}" "${{ matrix.h }}" "$FPS" "out-${{ matrix.name }}-${{ matrix.idx }}.mp4"
+          echo "SEG_RENDER $(( $(date +%s) - T0 ))s"
+          ls -l out-${{ matrix.name }}-${{ matrix.idx }}.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: seg-${{ matrix.shard }}
-          path: out/seg-${{ matrix.shard }}.mp4
+          name: seg-${{ matrix.name }}-${{ matrix.idx }}
+          path: bundle/out-${{ matrix.name }}-${{ matrix.idx }}.mp4
           retention-days: 1
           if-no-files-found: error
 
   assemble:
     needs: [plan, shard]
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.plan.outputs.layouts) }}
     steps:
       - uses: actions/checkout@v4
+      - name: Fetch film bundle (audio + assets)
+        env:
+          BUNDLE_SSH_KEY: ${{ secrets.BUNDLE_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh && printf '%s\n' "$BUNDLE_SSH_KEY" > ~/.ssh/bundle && chmod 600 ~/.ssh/bundle
+          GIT_SSH_COMMAND="ssh -i ~/.ssh/bundle -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null" \
+            git clone -q --depth 1 --branch "$BUNDLE_REF" "git@github.com:$BUNDLE_REPO.git" bundle
       - uses: actions/download-artifact@v4
         with:
-          pattern: seg-*
+          pattern: seg-${{ matrix.name }}-*
           merge-multiple: true
           path: segs
-      - name: Concat + audio
+      - name: Concat video + build audio + mux
         env:
-          W: ${{ needs.plan.outputs.width }}
-          H: ${{ needs.plan.outputs.height }}
-          FPS: ${{ needs.plan.outputs.fps }}
-          TOTAL: ${{ needs.plan.outputs.total_frames }}
-          AUDIO: ${{ needs.plan.outputs.audio }}
-          INTRO: ${{ needs.plan.outputs.intro }}
-          OUTRO: ${{ needs.plan.outputs.outro }}
+          W: ${{ matrix.w }}
+          H: ${{ matrix.h }}
+          TOTAL: ${{ needs.plan.outputs.total }}
+          INTRO_FRAMES: ${{ env.INTRO_FRAMES }}
+          FILM_FRAMES: ${{ env.FILM_FRAMES }}
+          OUTRO_FRAMES: ${{ env.OUTRO_FRAMES }}
+          NAME: ${{ matrix.name }}
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           mkdir -p out
           T0=$(date +%s)
-          ls segs | wc -l
-          # pre-rendered intro/outro are normalised to the same encoder settings so the
-          # concat can stay a stream copy
-          norm() { ffmpeg -y -hide_banner -loglevel error -i "$1" -vf "scale=$W:$H,fps=$FPS" \
-            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p -profile:v high -an "$2"; }
+          ls segs | sort -V | head -3; echo "segments: $(ls segs | wc -l)"
           : > list.txt
-          if [ -n "$INTRO" ]; then norm "$INTRO" out/n_intro.mp4; echo "file 'out/n_intro.mp4'" >> list.txt; fi
-          for i in $(seq 0 19); do echo "file 'segs/seg-$i.mp4'" >> list.txt; done
-          if [ -n "$OUTRO" ]; then norm "$OUTRO" out/n_outro.mp4; echo "file 'out/n_outro.mp4'" >> list.txt; fi
-          ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i list.txt -c copy out/video.mp4
-          ffmpeg -y -hide_banner -loglevel error -i out/video.mp4 -stream_loop -1 -i "$AUDIO" \
-            -c:v copy -c:a aac -b:a 160k -shortest -movflags +faststart out/film.mp4
-          GOT=$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 out/film.mp4)
-          echo "ASSEMBLE $(( $(date +%s) - T0 ))s  frames=$GOT expected=$TOTAL"
+          for i in $(seq 0 19); do echo "file 'segs/seg-$NAME-$i.mp4'" >> list.txt; done
+          ffmpeg -y -hide_banner -loglevel error -f concat -safe 0 -i list.txt -c copy out/video-$NAME.mp4
+          # audio: intro + film + outro, resampled to 48k stereo, in timeline order
+          ffmpeg -y -hide_banner -loglevel error \
+            -i bundle/vo2/intro_final73c.wav -i bundle/vo2/mix_b.wav -i bundle/vo2/outro_final4.wav \
+            -filter_complex "[0:a]aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo[a0];[1:a]aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo[a1];[2:a]aresample=48000,aformat=sample_fmts=s16:channel_layouts=stereo[a2];[a0][a1][a2]concat=n=3:v=0:a=1[a]" \
+            -map "[a]" -c:a pcm_s16le out/audio.wav
+          ffmpeg -y -hide_banner -loglevel error -i out/video-$NAME.mp4 -i out/audio.wav \
+            -c:v copy -c:a aac -b:a 192k -ar 48000 -movflags +faststart -shortest out/film-$NAME.mp4
+          GOT=$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 out/film-$NAME.mp4)
+          echo "ASSEMBLE $(( $(date +%s) - T0 ))s frames=$GOT expected=$TOTAL"
           if [ "$GOT" -ne "$TOTAL" ]; then echo "FRAME COUNT MISMATCH"; exit 1; fi
-          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of default=nw=1 out/film.mp4
+          ffprobe -v error -show_entries format=duration,size:stream=codec_name,width,height -of default=nw=1 out/film-$NAME.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: film
-          path: out/film.mp4
+          name: film-${{ matrix.name }}
+          path: out/film-${{ matrix.name }}.mp4
           retention-days: 7
           if-no-files-found: error
