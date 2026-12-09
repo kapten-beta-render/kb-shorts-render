@@ -26,8 +26,9 @@ jobs:
           T0=$(date +%s)
           python -m pip install --quiet --upgrade pip pillow
           python -c "from PIL import features; print('raqm (Arabic shaping):', features.check('raqm'))"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq ffmpeg > /dev/null
+          if ! command -v ffmpeg > /dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          fi
           echo "deps: $(( $(date +%s) - T0 ))s"
           ffmpeg -version | head -1
 
