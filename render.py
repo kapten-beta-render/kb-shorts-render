@@ -15,6 +15,9 @@ ap.add_argument("--fps", type=int, default=30)
 ap.add_argument("--loop", type=int, default=1, help="repeat the whole sequence N times to lengthen the clip")
 ap.add_argument("--watermark", default="", help="small watermark, top-left; empty = none")
 ap.add_argument("--stills", default="", help="comma-separated timestamps: write PNG stills instead of a video")
+ap.add_argument("--start", type=int, default=0, help="first frame index to render (for sharding)")
+ap.add_argument("--frames", type=int, default=0, help="how many frames to render (0 = to the end); for sharding")
+ap.add_argument("--no-audio", action="store_true", help="video only, no audio track (segment encodes)")
 ARGS = ap.parse_args()
 
 SC = ARGS.scale
@@ -425,24 +428,34 @@ if __name__ == "__main__":
         for t in [float(x) for x in ARGS.stills.split(",")]:
             compose(int(t * FPS)).save(os.path.join(sd, f"still_{t:.2f}.png"))
         sys.exit(0)
-    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-           "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
-           "-stream_loop", str(LOOP - 1), "-i", SRC,
-           "-filter_complex", f"[1:a]apad=whole_dur={TOTAL * LOOP}[a]",
-           "-map", "0:v", "-map", "[a]", "-t", f"{TOTAL * LOOP}",
-           "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
-           "-profile:v", "high", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "160k", OUT]
+    NF_ALL = NFRAMES * LOOP
+    START = max(0, min(ARGS.start, NF_ALL))
+    COUNT = NF_ALL - START if ARGS.frames <= 0 else min(ARGS.frames, NF_ALL - START)
+    seg_dur = COUNT / FPS
+    if ARGS.no_audio:
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+               "-t", f"{seg_dur}", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20",
+               "-pix_fmt", "yuv420p", "-profile:v", "high", "-movflags", "+faststart", "-an", OUT]
+    else:
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+               "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-",
+               "-stream_loop", str(LOOP - 1), "-i", SRC,
+               "-filter_complex", f"[1:a]apad=whole_dur={TOTAL * LOOP}[a]",
+               "-map", "0:v", "-map", "[a]", "-t", f"{TOTAL * LOOP}",
+               "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+               "-profile:v", "high", "-movflags", "+faststart", "-c:a", "aac", "-b:a", "160k", OUT]
+    print(f"shard window: frames {START}..{START + COUNT - 1} of {NF_ALL}  ({seg_dur:.2f}s)", flush=True)
     t0 = time.time()
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    NF = NFRAMES * LOOP
-    for fi in range(NF):
+    for fi in range(START, START + COUNT):
         try:
             p.stdin.write(compose(fi % NFRAMES).tobytes())
         except BrokenPipeError:
             print("ffmpeg closed the pipe (reached -t duration); stopping writer", flush=True)
             break
         if fi % 60 == 0:
-            print(f"  frame {fi}/{NF}  {time.time()-t0:.1f}s", flush=True)
+            print(f"  frame {fi - START}/{COUNT}  {time.time()-t0:.1f}s", flush=True)
     p.stdin.close()
     rc = p.wait()
-    print(f"ffmpeg rc={rc} wall={time.time()-t0:.1f}s  frames={NF}  {W}x{H}@{FPS}")
+    print(f"ffmpeg rc={rc} wall={time.time()-t0:.1f}s  frames={COUNT}  {W}x{H}@{FPS}")
