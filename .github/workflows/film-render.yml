@@ -22,7 +22,7 @@ env:
   BUNDLE_REPO: kapten-beta-render/kapten-work
   BUNDLE_REF: film-bundle
   INTRO_FRAMES: "438"
-  FILM_FRAMES: "9619"
+  FILM_FRAMES: "10832"
   OUTRO_FRAMES: "240"
   FPS: "60"
 
