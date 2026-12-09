@@ -25,7 +25,12 @@ PRESET = os.environ.get("PRESET", "medium")
 
 
 def run(cmd, **kw):
-    return subprocess.run(cmd, check=True, capture_output=True, text=True, **kw)
+    r = subprocess.run(cmd, capture_output=True, text=True, **kw)
+    if r.returncode != 0:
+        sys.stderr.write("CMD FAILED: " + " ".join(cmd) + "\n")
+        sys.stderr.write("STDERR:\n" + (r.stderr or "")[-4000:] + "\n")
+        raise SystemExit(r.returncode)
+    return r
 
 
 def probe(path):
