@@ -87,7 +87,7 @@ sp.location = (0, 0, D / 2 + 0.0015)
 sp.data.materials.append(screen_mat)
 parts.append(sp)
 
-parts.append(box((W - 0.032, H - 0.032, 0.004), (0, 0, D / 2 + 0.006), glass_m, bevel=0.05, segments=4))
+parts.append(box((W - 0.050, H - 0.050, 0.003), (0, 0, D / 2 + 0.006), glass_m, bevel=0.04, segments=4))
 
 for o in parts:
     o.parent = phone
