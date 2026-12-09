@@ -67,8 +67,8 @@ def rounded(size, loc, material, bevel=0.045, rot=(0, 0, 0), segments=6):
 # ---- phone body -------------------------------------------------------------
 phone = bpy.data.objects.new("phone", None)
 bpy.context.collection.objects.link(phone)
-phone.rotation_euler = (math.radians(6), math.radians(-14), math.radians(-3))
-phone.location = (0, 0, 1.62)
+phone.rotation_euler = (math.radians(96), math.radians(-14), math.radians(-3))
+phone.location = (0, 0, 1.60)
 
 parts = []
 parts.append(rounded((W, H, D), (0, 0, 0), frame_m, bevel=0.075))          # metal chassis
@@ -145,13 +145,13 @@ area((0.0, -1.2, 3.1), (math.radians(20), 0, 0), 90, 0.35, (1.0, 0.72, 0.35), sh
 bpy.context.object.data.size_y = 2.6
 
 if beat == "heat":
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.5, location=(0, 1.0, 1.95))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.05, location=(0, 0.60, 1.75))
     glow = bpy.context.object
-    glow.data.materials.append(pbr("glow", (0, 0, 0), emission=(1.0, 0.30, 0.06), strength=2.6))
-    glow.scale = (1.0, 0.18, 1.15)
-    bpy.ops.object.light_add(type='POINT', location=(0.0, 0.55, 1.15))
+    glow.data.materials.append(pbr("glow", (0, 0, 0), emission=(1.0, 0.30, 0.06), strength=2.2))
+    glow.scale = (1.0, 0.10, 1.20)
+    bpy.ops.object.light_add(type='POINT', location=(0.0, 0.30, 1.20))
     hl = bpy.context.object
-    hl.data.energy = 220
+    hl.data.energy = 200
     hl.data.color = (1.0, 0.35, 0.12)
     hl.data.shadow_soft_size = 0.5
 
