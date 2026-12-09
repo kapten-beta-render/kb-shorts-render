@@ -68,7 +68,7 @@ def rounded(size, loc, material, bevel=0.045, rot=(0, 0, 0), segments=6):
 phone = bpy.data.objects.new("phone", None)
 bpy.context.collection.objects.link(phone)
 phone.rotation_euler = (math.radians(6), math.radians(-14), math.radians(-3))
-phone.location = (0, 0, 1.0)
+phone.location = (0, 0, 1.62)
 
 parts = []
 parts.append(rounded((W, H, D), (0, 0, 0), frame_m, bevel=0.075))          # metal chassis
@@ -121,7 +121,7 @@ else:  # cache
 
 for o in parts:
     o.parent = phone
-    o.matrix_parent_inverse = phone.matrix_world.inverted()
+bpy.context.view_layer.update()
 
 # ---- set -------------------------------------------------------------------
 bpy.ops.mesh.primitive_plane_add(size=24, location=(0, 0, -0.02))
@@ -145,10 +145,15 @@ area((0.0, -1.2, 3.1), (math.radians(20), 0, 0), 90, 0.35, (1.0, 0.72, 0.35), sh
 bpy.context.object.data.size_y = 2.6
 
 if beat == "heat":
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.55, location=(0, 0.55, 0.95))
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1.5, location=(0, 1.0, 1.95))
     glow = bpy.context.object
-    glow.data.materials.append(pbr("glow", (0, 0, 0), emission=(1.0, 0.32, 0.08), strength=5.0))
-    glow.scale = (1.0, 0.35, 1.35)
+    glow.data.materials.append(pbr("glow", (0, 0, 0), emission=(1.0, 0.30, 0.06), strength=2.6))
+    glow.scale = (1.0, 0.18, 1.15)
+    bpy.ops.object.light_add(type='POINT', location=(0.0, 0.55, 1.15))
+    hl = bpy.context.object
+    hl.data.energy = 220
+    hl.data.color = (1.0, 0.35, 0.12)
+    hl.data.shadow_soft_size = 0.5
 
 world = bpy.data.worlds.new("w")
 sc.world = world
@@ -157,16 +162,64 @@ world.node_tree.nodes["Background"].inputs[0].default_value = (0.012, 0.016, 0.0
 world.node_tree.nodes["Background"].inputs[1].default_value = 1.0
 
 # ---- camera ----------------------------------------------------------------
-bpy.ops.object.camera_add(location=(0.85, -2.9, 1.55), rotation=(0, 0, 0))
+LENS = 70.0
+SENSOR = 36.0
+MARGIN = 1.14          # how much empty room around the phone in frame
+
+import mathutils
+bpy.context.view_layer.update()
+
+# world-space bounding box of the phone and everything parented to it
+corners = []
+for o in parts:
+    for c in o.bound_box:
+        corners.append(o.matrix_world @ mathutils.Vector(c))
+bb_min = mathutils.Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
+bb_max = mathutils.Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
+center = (bb_min + bb_max) / 2
+print("BBOX", tuple(round(v, 3) for v in bb_min), tuple(round(v, 3) for v in bb_max))
+
+half_h = math.tan(math.atan(SENSOR / (2 * LENS)))
+half_w = half_h * (rx / ry)
+_dir = mathutils.Vector((0.06, -0.978, 0.115)).normalized()
+
+def fits(d):
+    loc = center + _dir * d
+    rot = (center - loc).to_track_quat('-Z', 'Y').to_matrix().to_4x4()
+    m = mathutils.Matrix.Translation(loc) @ rot
+    inv = m.inverted()
+    for c in corners:
+        v = inv @ c
+        z = -v.z
+        if z <= 0.05:
+            return False
+        if abs(v.x / z) > half_w / MARGIN or abs(v.y / z) > half_h / MARGIN:
+            return False
+    return True
+
+lo, hi = 2.0, 40.0
+for _ in range(40):
+    mid = (lo + hi) / 2
+    if fits(mid):
+        hi = mid
+    else:
+        lo = mid
+DIST = round(hi, 3)
+cam_loc = center + _dir * DIST
+print("CAMERA", tuple(round(v, 3) for v in cam_loc), "DIST", DIST)
+
+bpy.ops.object.camera_add(location=tuple(cam_loc), rotation=(0, 0, 0))
 cam = bpy.context.object
 sc.camera = cam
-cam.data.lens = 70
+cam.data.lens = LENS
+cam.data.sensor_fit = 'AUTO'
+cam.data.sensor_width = SENSOR
 cam.data.dof.use_dof = True
-cam.data.dof.focus_distance = 3.2
-cam.data.dof.aperture_fstop = 2.4
+cam.data.dof.focus_distance = DIST
+cam.data.dof.aperture_fstop = 3.2
 tgt = bpy.data.objects.new("tgt", None)
 bpy.context.collection.objects.link(tgt)
-tgt.location = (0.0, 0.0, 1.05)
+tgt.location = tuple(center)
 c = cam.constraints.new('TRACK_TO')
 c.target = tgt
 c.track_axis = 'TRACK_NEGATIVE_Z'
