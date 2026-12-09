@@ -48,6 +48,7 @@ jobs:
 
       - name: Render reel
         run: |
+          mkdir -p out
           T0=$(date +%s)
           python pipeline/client_reel.py client/spec.json out/reel.mp4
           echo "RENDER_SECONDS=$(( $(date +%s) - T0 ))" | tee -a "$GITHUB_ENV"
