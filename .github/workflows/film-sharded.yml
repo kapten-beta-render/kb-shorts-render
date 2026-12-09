@@ -1,6 +1,10 @@
 name: film-sharded
 
 on:
+  push:
+    branches: [feat/sharded-film]
+    paths:
+      - ".github/workflows/film-sharded.yml"
   workflow_dispatch:
     inputs:
       frames:
