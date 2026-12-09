@@ -2,6 +2,11 @@ name: teaser-frame
 
 on:
   workflow_dispatch:
+    inputs:
+      beats:
+        description: 'JSON array of beats to render, e.g. ["cache","storage"]. Empty = all six.'
+        required: false
+        default: ''
 
 jobs:
   frame:
@@ -10,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        beat: [storage, heat, cache, updates, battery, clean]
+        beat: ${{ fromJSON(github.event.inputs.beats == '' && '["storage","heat","cache","updates","battery","clean"]' || github.event.inputs.beats) }}
     steps:
       - uses: actions/checkout@v4
       - name: Install blender + xvfb
