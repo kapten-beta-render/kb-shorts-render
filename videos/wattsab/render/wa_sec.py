@@ -54,7 +54,8 @@ def sec2(img, f, n):
     for i, (lab, col) in enumerate(() if k.PORTRAIT else
                                    (("صور", CYAN), ("فيديوهات", AMBER), ("رسايل صوتية", GREEN))):
         a = _p(f, n, 1.0 + i * 0.9, 1.7 + i * 0.9)
-        k.callout(img, lab, 120, 470 + i * 118, w=330, alpha=a, color=col, size=36)
+        k.callout(img, lab, 120, 470 + i * 118, w=330, alpha=a, color=col, size=36,
+                  align="c")
 
     k.phone(img, alpha=_p(f, n, 0.0, 0.4))
     k.status_bar(img)
@@ -66,9 +67,11 @@ def sec2(img, f, n):
     fillw = (x1 - x0) * (0.35 + 0.55 * q)
     d.rounded_rectangle([x1 - fillw, y + 34, x1, y + 84], radius=25,
                         fill=(AMBER if q < 0.95 else RED) + (255,))
-    k.text(img, "%d%%" % int(35 + 55 * q), k.num(56), (x1 - 6, y + 100), INK,
-           align="r", glow=3, glow_col=AMBER)
-    k.text(img, "من مساحة الموبايل", k.ui(28), (x1 - 6, y + 172), SCREEN_GREY, align="r")
+    pct = "%d%%" % int(35 + 55 * q)
+    ph = k.ink_h(pct, k.num(56))
+    k.tink(img, pct, k.num(56), (x1 - 6, y + 96), AMBER, align="r", glow=3, glow_col=AMBER)
+    k.tink(img, "من مساحة الموبايل", k.ui(28), (x1 - 6, y + 96 + ph + 30), SCREEN_GREY,
+           align="r")
     for i in range(6):
         t = _p(f, n, 1.6 + i * 0.35, 2.2 + i * 0.35)
         if t <= 0:
@@ -204,9 +207,14 @@ def sec6(img, f, n):
            alpha=_p(f, n, 0.6, 1.2))
     yy = y + 106
     off = _p(f, n, 3.0, 3.8)
-    k.text(img, "تضمين مقاطع الفيديو في الدردشات", k.ui(30), (k.PX1 - 140, yy + 12),
-           SCREEN_INK, align="r", alpha=_p(f, n, 1.2, 1.8))
-    k.toggle(img, k.PX0 + 34, yy + 6, 1.0 - off, alpha=_p(f, n, 1.2, 1.8), w=88, h=50)
+    lab = "تضمين مقاطع الفيديو في الدردشات"
+    lf = k.ui(26)
+    lw = k.tw(lab, lf)
+    ta = _p(f, n, 1.2, 1.8)
+    lx = k.PX1 - 34
+    k.tink(img, lab, lf, (lx, yy + 16), SCREEN_INK, align="r", alpha=ta)
+    # the switch sits left of the measured label, never on top of it
+    k.toggle(img, lx - lw - 20 - 76, yy + 8, 1.0 - off, alpha=ta, w=76, h=44)
     d = k._d(img)
     d.line([(k.PX0 + 34, yy + 90), (k.PX1 - 34, yy + 90)],
            fill=(228, 232, 240, int(255 * _p(f, n, 1.2, 1.8))), width=2)
@@ -266,9 +274,10 @@ def sec8(img, f, n):
             "النسخة الاحتياطية: شيل الفيديوهات",
             "الكاش: من إعدادات الموبايل"]
     d = k._d(img)
-    y0 = 474 if k.PORTRAIT else 352
-    step = 130 if k.PORTRAIT else 122
-    hgt = 112 if k.PORTRAIT else 104
+    # rows must end above the caption band (two-line captions start at ~828)
+    y0 = 474 if k.PORTRAIT else 300
+    step = 130 if k.PORTRAIT else 100
+    hgt = 112 if k.PORTRAIT else 88
     for i, s in enumerate(rows):
         a = _p(f, n, 0.8 + i * 1.7, 1.4 + i * 1.7)
         if a <= 0:
@@ -282,9 +291,9 @@ def sec8(img, f, n):
         k.text(img, s, k.ui(30 if k.PORTRAIT else 38),
                ((rx - 26), yy + (hgt - (30 if k.PORTRAIT else 38)) // 2 - 6), PALE,
                align="r", alpha=a)
-    k.text(img, "خمسة في خمسة، مرة واحدة", k.ui(32),
-           (1024, 1000 if not k.PORTRAIT else 1050), GREY, align="r",
-           alpha=_p(f, n, 9.4, 10.2))
+    if k.PORTRAIT:
+        k.text(img, "خمسة في خمسة، مرة واحدة", k.ui(32), (1024, 1160), GREY,
+               align="r", alpha=_p(f, n, 9.4, 10.2))
 
 
 # ------------------------------------------------------------------ sec 9
@@ -301,7 +310,7 @@ def sec9(img, f, n):
            alpha=_p(f, n, 0.6, 1.2))
     k.text(img, "اشترك في القناة", k.head(76), (cx, 396 + dy), AMBER_HI, align="c",
            alpha=_p(f, n, 1.4, 2.2), glow=5, glow_col=AMBER)
-    k.text(img, "عشان الفيديو يوصلك أول ما ينزل", k.ui(36), (cx, 496 + dy), PALE, align="c",
+    k.text(img, "عشان الفيديو يوصلك أول ما ينزل", k.ui(36), (cx, 512 + dy), PALE, align="c",
            alpha=_p(f, n, 2.0, 2.8))
     a = _p(f, n, 3.2, 4.0)
     y0 = 566 + dy
@@ -318,10 +327,10 @@ def sec9(img, f, n):
                (cx, y0 + 134), AMBER_HI, align="c", alpha=a * 0.95)
     b = _p(f, n, 4.2, 5.0)
     if b > 0:
-        for i, ln in enumerate(("المشكلة مش إن المساحة بتتملي،",
-                                "المشكلة إنها بترجع تتملي تاني.")):
-            k.text(img, ln, k.ui(30 if k.PORTRAIT else 26),
-                   (cx, y0 + bh + 16 + i * 36), GREY, align="c", alpha=b)
+        # the caption runs across the bottom here; one short line only, kept
+        # clear of the two-line caption zone
+        k.text(img, "المشكلة مش إن المساحة بتتملي، المشكلة إنها بترجع.", k.ui(28),
+               (cx, y0 + bh + 20), GREY, align="c", alpha=b)
 
 
 SECTIONS = [sec1, sec2, sec3, sec4, sec5, sec6, sec7, sec8, sec9]
