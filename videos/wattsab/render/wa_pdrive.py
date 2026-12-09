@@ -57,7 +57,9 @@ for _s in range(1, NSEC + 1):
     _t += LINES[str(_s)]["total"]
 TOTAL = _t
 NF = int(round(TOTAL * FPS))
-TITLE_OUT, TITLE_IN = 2.3, 1.6
+TITLE_HOLD = 1.45
+TITLE_OUT = 1.62
+TITLE_IN = TITLE_HOLD
 
 
 def fit_head(lines, target, hi=96, lo=44):
@@ -85,7 +87,7 @@ def headline(img, sec, p, alpha=1.0):
                glow=gl, glow_col=AMBER)
 
 
-def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952):
+def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952, padx=17, pady=13):
     """Caption across the bottom of the tall frame, last word boxed."""
     if not text or alpha <= 0:
         return
@@ -97,7 +99,7 @@ def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952):
     q = k.ease(p)
     if q < 0.999:
         vis = max(1, int(round(len(words) * q)))
-        k.text(img, " ".join(words[:vis]), f, (W / 2, y), INK, align="c", alpha=alpha)
+        k.tink(img, " ".join(words[:vis]), f, (W / 2, y), INK, align="c", alpha=alpha)
         return
     lines = [text]
     if k.tw(text, f) > maxw:
@@ -109,21 +111,24 @@ def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952):
                 best = (m, a, b)
         if best:
             lines = [best[1], best[2]]
+    lead = int(size * 1.45)
     for i, ln in enumerate(lines):
-        k.text(img, ln, f, (W / 2, y + i * int(size * 1.45)), INK, align="c", alpha=alpha)
-    last = lines[-1].split(" ")[-1]
+        k.tink(img, ln, f, (W / 2, y + i * lead), INK, align="c", alpha=alpha)
+    last = lines[-1]
+    ww = k.tw(last.split(" ")[-1], f)
     lw = k.tw(last, f)
-    x0 = W / 2 - k.tw(lines[-1], f) / 2
-    yy = y + (len(lines) - 1) * int(size * 1.45)
+    yy = y + (len(lines) - 1) * lead
+    lx = W / 2 - lw / 2.0
     d = k._d(img)
-    d.rounded_rectangle([x0 - 8, yy - 6, x0 + lw + 12, yy + size + 14], radius=10,
+    d.rounded_rectangle([lx - padx, yy - pady, lx + ww + padx,
+                         yy + k.ink_h(last, f) + pady], radius=10,
                         outline=(255, 255, 255, 150), width=2)
 
 
 def title_card(img, t):
     if t > TITLE_OUT:
         return
-    a = 1.0 if t <= TITLE_IN else 1.0 - k.ease((t - TITLE_IN) / (TITLE_OUT - TITLE_IN))
+    a = 1.0 if t <= TITLE_HOLD else 1.0 - k.ease((t - TITLE_HOLD) / (TITLE_OUT - TITLE_HOLD))
     if a <= 0:
         return
     d = k._d(img)
@@ -169,10 +174,11 @@ def frame(t):
         headline(img, sec, k.seg(local / float(FPS), 0.0, 0.7))
     img = camera(img, sec, local)
     with k.layer(img):
-        k.brand(img, x=56, y=48)
+        ov = min(1.0, max(0.0, (t - TITLE_HOLD) / 0.45))
+        k.brand(img, x=56, y=48, alpha=ov)
         num, lab = s.PILLS[sec - 1]
-        k.pill(img, lab, num, alpha=min(1.0, max(0.0, (t - 0.2) / 0.4)), x=W - 52, y=48)
-        ln = active_line(sec, t - STARTS[sec - 1])
+        k.pill(img, lab, num, alpha=ov, x=W - 52, y=48)
+        ln = active_line(sec, t - STARTS[sec - 1]) if t >= TITLE_HOLD else None
         if ln:
             p = k.seg((t - STARTS[sec - 1]) * FPS,
                       ln.get("f_start", int(ln["start"] * FPS)) - 4,
