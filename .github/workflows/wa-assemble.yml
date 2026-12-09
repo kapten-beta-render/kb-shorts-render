@@ -1,0 +1,96 @@
+name: wa-assemble
+
+# Builds a delivery master from chunk artifacts that already exist on other
+# runs, so a stuck slice never blocks the film. Landscape pulls the chunks of
+# one run and swaps in the re-rendered first slice; portrait pulls its own.
+
+on:
+  workflow_dispatch:
+    inputs:
+      which:
+        description: 'land or port'
+        required: true
+        default: 'land'
+      src_run:
+        description: 'Run id holding the chunk artifacts'
+        required: true
+        default: '48393122624'
+      pattern:
+        description: 'Artifact name pattern'
+        required: true
+        default: 'chunk-*'
+      fix_run:
+        description: 'Run id holding a replacement first slice (land only, blank to skip)'
+        required: false
+        default: ''
+      fix_file:
+        description: 'File name inside fix_run artifacts to swap in'
+        required: false
+        default: 's1-00.mp4'
+      bitrate:
+        description: 'Master video bitrate'
+        required: false
+        default: '12M'
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: videos/wattsab/render
+    env:
+      X264_PRESET: fast
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install ffmpeg and Pillow
+        working-directory: .
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet pillow
+      - name: Download chunks
+        uses: actions/download-artifact@v4
+        with:
+          path: chunks
+          pattern: ${{ github.event.inputs.pattern }}
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.src_run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download replacement slice
+        if: ${{ github.event.inputs.fix_run != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          path: fix
+          pattern: chunk-*
+          merge-multiple: true
+          run-id: ${{ github.event.inputs.fix_run }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Collect chunks
+        run: |
+          which=${{ github.event.inputs.which }}
+          dir=out; [ "$which" = "port" ] && dir=out-port
+          mkdir -p "$dir/chunks"
+          cp -v ../../../chunks/*.mp4 "$dir/chunks/"
+          if [ -f "../../../fix/${{ github.event.inputs.fix_file }}" ]; then
+            cp -v "../../../fix/${{ github.event.inputs.fix_file }}" "$dir/chunks/"
+          fi
+          ls "$dir/chunks" | wc -l
+      - name: Audio bed
+        run: python3 assemble.py audio
+      - name: Concat and master
+        run: |
+          which=${{ github.event.inputs.which }}
+          python3 assemble.py concat "$which"
+          python3 assemble.py master "$which" "${{ github.event.inputs.bitrate }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: master-${{ github.event.inputs.which }}
+          path: videos/wattsab/render/build/wattsab-*.mp4
+          retention-days: 7

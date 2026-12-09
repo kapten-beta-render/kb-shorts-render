@@ -1,0 +1,101 @@
+name: wa-prender
+
+# Vertical cut (1080x1920) of «واتساب والمساحة»: one job per slice, then an
+# assemble job that mixes the audio and encodes the portrait master.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slices:
+        description: 'JSON array of slices, each "sec:index"'
+        required: false
+        default: '["1:0"]'
+      chunk:
+        description: 'Seconds per slice'
+        required: false
+        default: '12'
+      assemble:
+        description: 'Assemble the vertical cut once every slice is done'
+        type: boolean
+        default: false
+      bitrate:
+        description: 'Master video bitrate'
+        required: false
+        default: '12M'
+
+jobs:
+  frames:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        slice: ${{ fromJSON(github.event.inputs.slices || '["1:0"]') }}
+    defaults:
+      run:
+        working-directory: videos/wattsab/render
+    env:
+      CHUNK: ${{ github.event.inputs.chunk || '12' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install ffmpeg and Pillow
+        working-directory: .
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet pillow
+      - name: Render slice
+        run: |
+          sec=${SLICE%%:*}; idx=${SLICE##*:}
+          python wa_pdrive.py slice "$sec" "$idx"
+        env:
+          SLICE: ${{ matrix.slice }}
+      - name: Upload chunk
+        uses: actions/upload-artifact@v4
+        with:
+          name: pchunk-${{ strategy.job-index }}
+          path: videos/wattsab/render/out-port/chunks/*.mp4
+          if-no-files-found: error
+          retention-days: 3
+
+  assemble:
+    needs: frames
+    if: ${{ github.event.inputs.assemble == 'true' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: videos/wattsab/render
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install ffmpeg and Pillow
+        working-directory: .
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+          python -m pip install --quiet pillow
+      - uses: actions/download-artifact@v4
+        with:
+          path: pchunks
+          pattern: pchunk-*
+          merge-multiple: true
+      - name: Collect chunks
+        run: |
+          mkdir -p out-port/chunks
+          cp -v ../../../pchunks/*.mp4 out-port/chunks/
+      - name: Audio bed
+        run: python3 assemble.py audio
+      - name: Concat and master
+        run: |
+          python3 assemble.py concat port
+          python3 assemble.py master port "${{ github.event.inputs.bitrate || '12M' }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film-port
+          path: videos/wattsab/render/build/wattsab-port-master.mp4
+          retention-days: 7
