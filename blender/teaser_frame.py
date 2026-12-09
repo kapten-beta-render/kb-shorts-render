@@ -7,7 +7,8 @@ outdir = argv[0] if len(argv) > 0 else "out"
 rx = int(argv[1]) if len(argv) > 1 else 1080
 ry = int(argv[2]) if len(argv) > 2 else 1920
 here = os.path.dirname(os.path.abspath(__file__))
-screen_png = argv[3] if len(argv) > 3 else os.path.join(here, "assets", "screen_storage.png")
+beat = argv[3] if len(argv) > 3 else "storage"
+screen_png = argv[4] if len(argv) > 4 else os.path.join(here, "assets", "screen_%s.png" % beat)
 os.makedirs(outdir, exist_ok=True)
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -30,9 +31,9 @@ def pbr(name, base, metallic=0.0, rough=0.4, coat=0.0, alpha=1.0):
     return m
 
 
-metal_m = pbr("metal", (0.76, 0.78, 0.82), metallic=1.0, rough=0.14)
+metal_m = pbr("metal", (0.34, 0.36, 0.40), metallic=1.0, rough=0.34)
 back_m = pbr("backglass", (0.018, 0.022, 0.032), metallic=0.1, rough=0.12, coat=1.0)
-glass_m = pbr("frontglass", (0.0, 0.0, 0.0), metallic=0.0, rough=0.07, alpha=0.055)
+glass_m = pbr("frontglass", (0.0, 0.0, 0.0), metallic=0.0, rough=0.02, alpha=0.035)
 glass_m.blend_method = 'BLEND'
 floor_m = pbr("floor", (0.010, 0.012, 0.018), metallic=0.5, rough=0.18)
 
@@ -58,7 +59,7 @@ def box(size, loc, material, bevel=0.04, segments=6):
 phone = bpy.data.objects.new("phone", None)
 bpy.context.collection.objects.link(phone)
 phone.rotation_euler = (math.radians(92), 0.0, math.radians(-3))
-phone.location = (0, 0, 1.60)
+phone.location = (0, 0, 1.547)
 
 parts = []
 parts.append(box((W, H, D), (0, 0, 0), metal_m, bevel=0.055))
@@ -113,7 +114,8 @@ area((0.0, -1.6, 3.4), (math.radians(18), 0, 0), 120, 0.5, (1.0, 0.74, 0.38), sh
 bpy.context.object.data.size_y = 3.0
 area((-1.4, -0.4, 0.35), (math.radians(100), 0, math.radians(-40)), 60, 1.0, (1.0, 0.85, 0.70))
 area((-2.7, -0.9, 2.1), (math.radians(74), 0, math.radians(-64)), 340, 0.7, (0.86, 0.92, 1.0))   # crisp edge rim
-area((0.0, 0.2, 4.2), (0, 0, 0), 260, 3.0, (0.75, 0.84, 1.0))                                    # soft top, floor shadow
+area((0.0, 0.2, 4.2), (0, 0, 0), 300, 3.0, (0.75, 0.84, 1.0))                                    # soft top, floor shadow
+area((-1.9, -1.9, 2.9), (math.radians(52), 0, math.radians(-45)), 260, 0.35, (1.0, 1.0, 1.0))     # narrow glass streak
 
 world = bpy.data.worlds.new("w")
 sc.world = world
@@ -183,7 +185,7 @@ avail = [i.identifier for i in bpy.types.RenderSettings.bl_rna.properties['engin
 engine = 'BLENDER_EEVEE_NEXT' if 'BLENDER_EEVEE_NEXT' in avail else 'BLENDER_EEVEE'
 sc.render.engine = engine
 ee = sc.eevee
-for attr, val in [("taa_render_samples", 64), ("use_ssr", True), ("use_ssr_refraction", True),
+for attr, val in [("taa_render_samples", 32), ("use_ssr", True), ("use_ssr_refraction", True),
                   ("use_gtao", True), ("use_raytracing", True), ("use_bloom", True)]:
     if hasattr(ee, attr):
         try:
@@ -197,8 +199,8 @@ sc.render.resolution_percentage = 100
 sc.render.film_transparent = False
 sc.view_settings.view_transform = 'Filmic'
 sc.render.image_settings.file_format = 'PNG'
-sc.render.filepath = os.path.join(outdir, "frame_eevee.png")
+sc.render.filepath = os.path.join(outdir, "frame_%s.png" % beat)
 sc.frame_start = sc.frame_end = 1
-print("ENGINE", engine, "AVAILABLE", avail)
+print("ENGINE", engine, "BEAT", beat, "SCREEN", screen_png)
 bpy.ops.render.render(write_still=True)
 print("RENDERED", sc.render.filepath)
