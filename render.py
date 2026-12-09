@@ -436,7 +436,11 @@ if __name__ == "__main__":
     p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     NF = NFRAMES * LOOP
     for fi in range(NF):
-        p.stdin.write(compose(fi % NFRAMES).tobytes())
+        try:
+            p.stdin.write(compose(fi % NFRAMES).tobytes())
+        except BrokenPipeError:
+            print("ffmpeg closed the pipe (reached -t duration); stopping writer", flush=True)
+            break
         if fi % 60 == 0:
             print(f"  frame {fi}/{NF}  {time.time()-t0:.1f}s", flush=True)
     p.stdin.close()
