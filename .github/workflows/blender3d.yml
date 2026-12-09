@@ -86,6 +86,7 @@ jobs:
           path: frames
       - name: Encode
         run: |
+          mkdir -p out
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
           ls frames | wc -l
           ffmpeg -y -hide_banner -loglevel error -framerate 24 -i frames/f_%04d.png \
