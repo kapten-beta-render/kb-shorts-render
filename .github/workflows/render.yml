@@ -3,6 +3,10 @@ name: render
 on:
   push:
     branches: [main]
+    paths:
+      - "render.py"
+      - "assets/**"
+      - ".github/workflows/render.yml"
   workflow_dispatch:
     inputs:
       scale:

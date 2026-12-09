@@ -1,0 +1,48 @@
+name: blender3d
+
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: "frames for the low-res motion clip"
+        default: "48"
+
+jobs:
+  render3d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install blender
+        run: |
+          T0=$(date +%s)
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq blender > /dev/null
+          echo "blender apt install: $(( $(date +%s) - T0 ))s"
+          blender --version | head -3
+
+      - name: 3D still at 1080x1920 (quality benchmark)
+        run: |
+          T0=$(date +%s)
+          blender -b -P blender/scene.py -- out/still 1080 1920 32 1 30 2>&1 | tail -3
+          echo "one 1080x1920 frame @32 samples: $(( $(date +%s) - T0 ))s"
+
+      - name: 3D clip at 540x960 (motion)
+        run: |
+          T0=$(date +%s)
+          blender -b -P blender/scene.py -- out/anim 540 960 8 "${{ inputs.frames }}" 24 2>&1 | tail -3
+          echo "clip ${{ inputs.frames }} frames @540x960 8spp: $(( $(date +%s) - T0 ))s"
+          ffmpeg -y -hide_banner -loglevel error -framerate 24 -i out/anim/f_%04d.png \
+            -c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p out/clip3d.mp4
+          cp out/anim/f_0001.png out/still3d.png
+          ls -l out/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clip3d
+          path: |
+            out/clip3d.mp4
+            out/still3d.png
+          retention-days: 7
+          if-no-files-found: error
