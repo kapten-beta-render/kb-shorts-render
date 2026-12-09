@@ -1,0 +1,66 @@
+name: client-reel
+
+on:
+  workflow_dispatch:
+    inputs:
+      spec:
+        description: "spec json path inside the private bundle"
+        default: "spec.json"
+      bundle_branch:
+        description: "private bundle branch holding the client raw"
+        default: "client-bundle"
+
+jobs:
+  reel:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: |
+          T0=$(date +%s)
+          python -m pip install --quiet --upgrade pip pillow
+          python -c "from PIL import features; print('raqm (Arabic shaping):', features.check('raqm'))"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          echo "deps: $(( $(date +%s) - T0 ))s"
+          ffmpeg -version | head -1
+
+      - name: Fetch client raw (private bundle)
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.BUNDLE_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          git clone --depth 1 -b "${{ inputs.bundle_branch }}" \
+            git@github.com:kapten-beta-render/kapten-work.git bundle
+          mkdir -p client/clips
+          cp -r bundle/clips/. client/clips/
+          cp "bundle/${{ inputs.spec }}" client/spec.json
+          ls -l client/clips
+
+      - name: Render reel
+        run: |
+          T0=$(date +%s)
+          python pipeline/client_reel.py client/spec.json out/reel.mp4
+          echo "RENDER_SECONDS=$(( $(date +%s) - T0 ))" | tee -a "$GITHUB_ENV"
+          ffprobe -v error -count_frames -select_streams v:0 \
+            -show_entries stream=nb_read_frames,width,height,r_frame_rate \
+            -show_entries format=duration,size -of default=nw=1 out/reel.mp4
+
+      - name: Loudness
+        run: |
+          ffmpeg -hide_banner -i out/reel.mp4 -af ebur128=framelog=quiet -f null - 2>&1 \
+            | grep -A3 "Integrated loudness" || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-reel
+          path: out/reel.mp4
+          retention-days: 7
+          if-no-files-found: error
