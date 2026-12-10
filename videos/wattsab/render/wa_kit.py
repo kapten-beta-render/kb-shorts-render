@@ -367,10 +367,10 @@ def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096, maxw=1010,
                 f = ui(size)
     lead = int(size * 1.42)
     base = y - (len(lines) - 1) * lead
-    q = ease(p)
-    if q < 0.999:
-        vis = max(1, int(round(len(words) * q)))
-        tink(img, " ".join(words[:vis]), f, (right, base), INK, align="r", alpha=alpha)
+    # the line appears whole and fades in: a word-by-word reveal leaves a single
+    # word hanging under the phone for a few frames, which reads as a stray label
+    alpha = alpha * ease(min(1.0, p * 1.8))
+    if alpha <= 0:
         return
     for i, ln in enumerate(lines[:-1]):
         tink(img, ln, f, (right, base + i * lead), INK, align="r", alpha=alpha)
