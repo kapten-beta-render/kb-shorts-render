@@ -34,6 +34,7 @@ s.W, s.H = k.W, k.H
 from wa_kit import AMBER, AMBER_HI, FPS, GREY, INK, PALE, W, H   # noqa: E402
 
 VO = os.path.join(HERE, "vo-joined", "lines.json")
+WORDS_PATH = os.path.join(HERE, "vo-joined", "words.json")
 OUT = os.path.join(HERE, "out-port")
 os.makedirs(OUT, exist_ok=True)
 
@@ -49,6 +50,11 @@ HEAD = [("موبايلك بيقولك", "المساحة خلصت؟"),
 
 with open(VO, encoding="utf-8") as f:
     LINES = json.load(f)
+try:
+    with open(WORDS_PATH, encoding="utf-8") as f:
+        WORDS = json.load(f)
+except FileNotFoundError:
+    WORDS = {}
 NSEC = len(LINES)
 STARTS = []
 _t = 0.0
@@ -95,60 +101,31 @@ def headline(img, sec, p, alpha=1.0):
                glow=gl, glow_col=AMBER)
 
 
-def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952, padx=17, pady=13):
-    """Caption across the bottom of the tall frame, last word boxed."""
+def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952, padx=17, pady=13,
+         words_t=None, t=0.0):
+    """Caption across the bottom of the tall frame, the spoken word boxed."""
     if not text or alpha <= 0:
         return
+    words = text.split()
     f = k.ui(size)
-    while k.tw(text, f) > maxw and size > 30:
+    lines = k._wrap(words, f, maxw, size)
+    while len(lines) > 2 and size > 30:
         size -= 2
         f = k.ui(size)
-    words = text.split(" ")
-    # whole line, quick fade: no word-by-word reveal (see wa_kit.caption)
+        lines = k._wrap(words, f, maxw, size)
     alpha = alpha * k.ease(min(1.0, p * 1.8))
     if alpha <= 0:
         return
-    lines = [text]
-    if k.tw(text, f) > maxw:
-        best = None
-        for i in range(1, len(words)):
-            a, b = " ".join(words[:i]), " ".join(words[i:])
-            m = max(k.tw(a, f), k.tw(b, f))
-            if best is None or m < best[0]:
-                best = (m, a, b)
-        if best:
-            lines = [best[1], best[2]]
     lead = int(size * 1.45)
-    for i, ln in enumerate(lines[:-1]):
-        k.tink(img, ln, f, (W / 2, y + i * lead), INK, align="c", alpha=alpha)
-    last = lines[-1]
-    words_l = last.split(" ")
-    word = words_l[-1]
-    prefix = " ".join(words_l[:-1])
-    ww = k.tw(word, f)
-    lw = k.tw(last, f)
-    yy = y + (len(lines) - 1) * lead
-    lx = W / 2 - lw / 2.0
-    # film 1's portrait cut: amber word inside a dashed amber box, like landscape.
-    # Drawn once, from its own ink, so it cannot double up over a white copy.
-    if prefix:
-        k.tink(img, prefix, f, (W / 2 + lw / 2.0, yy), INK, align="r", alpha=alpha)
-    k.tink(img, word, f, (lx, yy), AMBER, align="l", alpha=alpha)
-    bx0, bx1 = lx - padx, lx + ww + padx
-    by0, by1 = yy - pady, yy + k.ink_h(last, f) + pady
-    d = k._d(img)
-    col = k.acol(AMBER, 0.92 * alpha)
-    step = 14
-    x = bx0
-    while x < bx1:
-        d.line([(x, by0), (min(bx1, x + 7), by0)], fill=col, width=3)
-        d.line([(x, by1), (min(bx1, x + 7), by1)], fill=col, width=3)
-        x += step
-    yy2 = by0
-    while yy2 < by1:
-        d.line([(bx0, yy2), (bx0, min(by1, yy2 + 7))], fill=col, width=3)
-        d.line([(bx1, yy2), (bx1, min(by1, yy2 + 7))], fill=col, width=3)
-        yy2 += step
+    act = k.word_active(words_t, t)
+    if act is None:
+        act = len(words) - 1
+    k0 = 0
+    for li, ln in enumerate(lines):
+        a = act - k0 if 0 <= act - k0 < len(ln) else None
+        k.caption_words(img, ln, f, size, y + li * lead, W, alpha, active=a,
+                        padx=padx, pady=pady, maxw=maxw, align="c", x_center=W / 2.0)
+        k0 += len(ln)
 
 
 def title_card(img, t):
@@ -211,7 +188,9 @@ def frame(t):
                       ln.get("f_start", int(ln["start"] * FPS)) - 4,
                       int(ln["start"] * FPS) + 8)
             pcap(img, ln.get("text", ""), p=max(p, 0.02),
-                 y=(CAP_Y_END if sec == 9 else CAP_Y))
+                 y=(CAP_Y_END if sec == 9 else CAP_Y),
+                 words_t=WORDS.get(ln.get("id", "")),
+                 t=t - STARTS[sec - 1] - ln["start"])
         k.progress(img, t, TOTAL)
     with k.layer(img):
         title_card(img, t)
