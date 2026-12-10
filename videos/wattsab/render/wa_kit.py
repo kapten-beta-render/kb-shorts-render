@@ -337,59 +337,7 @@ def progress(img, t, total, alpha=1.0):
         d.ellipse([cx - 5, cy - 5, cx + 5, cy + 5], fill=acol((255, 255, 255), 0.75 * alpha))
 
 
-def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096, maxw=1010,
-            padx=18, pady=13):
-    """Caption bottom-left, right-aligned, last (leftmost) word boxed.
-
-    Sized from the measured ink: shrink a little, then wrap onto a second
-    line rather than run off the frame.
-    """
-    if not s or alpha <= 0:
-        return
-    f = ui(size)
-    words = s.split(" ")
-    while tw(s, f) > maxw and size > 40:
-        size -= 2
-        f = ui(size)
-    lines = [s]
-    if tw(s, f) > maxw:
-        best = None
-        for i in range(1, len(words)):
-            a, b = " ".join(words[:i]), " ".join(words[i:])
-            m = max(tw(a, f), tw(b, f))
-            if best is None or m < best[0]:
-                best = (m, a, b)
-        if best and best[0] <= maxw:
-            lines = [best[1], best[2]]
-        else:
-            while tw(s, f) > maxw and size > 26:
-                size -= 1
-                f = ui(size)
-    lead = int(size * 1.42)
-    base = y - (len(lines) - 1) * lead
-    # the line appears whole and fades in: a word-by-word reveal leaves a single
-    # word hanging under the phone for a few frames, which reads as a stray label
-    alpha = alpha * ease(min(1.0, p * 1.8))
-    if alpha <= 0:
-        return
-    for i, ln in enumerate(lines[:-1]):
-        tink(img, ln, f, (right, base + i * lead), INK, align="r", alpha=alpha)
-    last = lines[-1]
-    words_l = last.split(" ")
-    word = words_l[-1]
-    prefix = " ".join(words_l[:-1])
-    ww = tw(word, f)
-    lw = tw(last, f)
-    yy = base + (len(lines) - 1) * lead
-    lx = right - lw
-    # film 1 tints the boxed word itself, so the highlight reads at a glance.
-    # The word is drawn once, from its own measured ink: a white copy under an
-    # amber one drifts, because a word shapes differently alone than in a line.
-    if prefix:
-        tink(img, prefix, f, (right, yy), INK, align="r", alpha=alpha)
-    tink(img, word, f, (lx, yy), AMBER, align="l", alpha=alpha)
-    bx0, bx1 = lx - padx, lx + ww + padx
-    by0, by1 = yy - pady, yy + ink_h(last, f) + pady
+def _dashed_box(img, bx0, by0, bx1, by1, alpha=1.0):
     d = _d(img)
     step = 14
     col = acol(AMBER, 0.92 * alpha)
@@ -398,11 +346,95 @@ def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096, maxw=1010,
         d.line([(x, by0), (min(bx1, x + 7), by0)], fill=col, width=3)
         d.line([(x, by1), (min(bx1, x + 7), by1)], fill=col, width=3)
         x += step
-    yy2 = by0
-    while yy2 < by1:
-        d.line([(bx0, yy2), (bx0, min(by1, yy2 + 7))], fill=col, width=3)
-        d.line([(bx1, yy2), (bx1, min(by1, yy2 + 7))], fill=col, width=3)
-        yy2 += step
+    y = by0
+    while y < by1:
+        d.line([(bx0, y), (bx0, min(by1, y + 7))], fill=col, width=3)
+        d.line([(bx1, y), (bx1, min(by1, y + 7))], fill=col, width=3)
+        y += step
+
+
+def word_active(words_t, t):
+    """Index of the word being spoken at t seconds into the line."""
+    if not words_t:
+        return None
+    t1 = words_t.get("t1") or []
+    for k, e in enumerate(t1):
+        if t < e:
+            return k
+    return len(t1) - 1
+
+
+def caption_words(img, words, f, size, y, right, alpha, active=None,
+                  padx=18, pady=13, maxw=1010, align="r", x_center=None):
+    """One caption line drawn word by word, right-to-left.
+
+    The whole line is always on screen; the word being spoken is tinted amber
+    and boxed, and the box walks along the line with the voice. Words are drawn
+    one at a time so the highlighted word shapes exactly like its neighbours
+    (a word drawn alone over a full-line copy drifts).
+    """
+    space = max(6, int(size * 0.26))
+    width = sum(tw(w, f) for w in words) + space * (len(words) - 1)
+    if align == "r":
+        x = right
+    else:
+        x = (x_center if x_center is not None else W / 2.0) + width / 2.0
+    box = None
+    for k, w in enumerate(words):
+        ww = tw(w, f)
+        if active is not None and k == active:
+            tink(img, w, f, (x, y), AMBER, align="r", alpha=alpha)
+            box = (x - ww - padx, x + padx, y - pady, y + ink_h(w, f) + pady)
+        else:
+            tink(img, w, f, (x, y), INK, align="r", alpha=alpha)
+        x -= ww + space
+    if box:
+        _dashed_box(img, box[0], box[2], box[1], box[3], alpha)
+    return width
+
+
+def _wrap(words, f, maxw, size):
+    space = max(6, int(size * 0.26))
+    lines, cur = [], []
+    for w in words:
+        trial = cur + [w]
+        width = sum(tw(x, f) for x in trial) + space * (len(trial) - 1)
+        if cur and width > maxw:
+            lines.append(cur)
+            cur = [w]
+        else:
+            cur = trial
+    if cur:
+        lines.append(cur)
+    return lines
+
+
+def caption(img, s, p=1.0, alpha=1.0, y=884, size=56, right=1096, maxw=1010,
+            padx=18, pady=13, words_t=None, t=0.0):
+    """Caption bottom-left, right-aligned, the spoken word boxed."""
+    if not s or alpha <= 0:
+        return
+    words = s.split()
+    f = ui(size)
+    lines = _wrap(words, f, maxw, size)
+    while len(lines) > 2 and size > 30:
+        size -= 2
+        f = ui(size)
+        lines = _wrap(words, f, maxw, size)
+    lead = int(size * 1.42)
+    base = y - (len(lines) - 1) * lead
+    alpha = alpha * ease(min(1.0, p * 1.8))
+    if alpha <= 0:
+        return
+    act = word_active(words_t, t)
+    if act is None:
+        act = len(words) - 1
+    k0 = 0
+    for li, ln in enumerate(lines):
+        a = act - k0 if 0 <= act - k0 < len(ln) else None
+        caption_words(img, ln, f, size, base + li * lead, right, alpha, active=a,
+                      padx=padx, pady=pady, maxw=maxw, align="r")
+        k0 += len(ln)
 
 
 def headline(img, lines, y=200, size=88, alpha=1.0, p=1.0, amber_from=1):
