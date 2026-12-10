@@ -3,6 +3,9 @@ name: wa-assemble
 # Builds a delivery master from chunk artifacts that already exist on other
 # runs, so a stuck slice never blocks the film. Landscape pulls the chunks of
 # one run and swaps in the re-rendered first slice; portrait pulls its own.
+#
+# Artifact names differ by cut: wa-render uploads chunk-*, wa-prender uploads
+# pchunk-*, so the pattern follows `which` unless you pass one explicitly.
 
 on:
   workflow_dispatch:
@@ -16,9 +19,9 @@ on:
         required: true
         default: '48393122624'
       pattern:
-        description: 'Artifact name pattern'
-        required: true
-        default: 'chunk-*'
+        description: 'Artifact name pattern (blank = chunk-* for land, pchunk-* for port)'
+        required: false
+        default: ''
       fix_run:
         description: 'Run id holding a replacement first slice (land only, blank to skip)'
         required: false
@@ -55,20 +58,43 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
           python -m pip install --quiet pillow
+      - name: Resolve artifact pattern
+        id: pat
+        env:
+          WHICH: ${{ github.event.inputs.which }}
+          PATTERN: ${{ github.event.inputs.pattern }}
+        run: |
+          pat="$PATTERN"
+          if [ -z "$pat" ]; then
+            if [ "$WHICH" = "port" ]; then pat='pchunk-*'; else pat='chunk-*'; fi
+          fi
+          echo "pattern=$pat" >> "$GITHUB_OUTPUT"
+          echo "which=$WHICH -> artifact pattern $pat"
       - name: Download chunks
         uses: actions/download-artifact@v4
         with:
           path: chunks
-          pattern: ${{ github.event.inputs.pattern }}
+          pattern: ${{ steps.pat.outputs.pattern }}
           merge-multiple: true
           run-id: ${{ github.event.inputs.src_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Check chunks arrived
+        env:
+          SRC_RUN: ${{ github.event.inputs.src_run }}
+          PATTERN: ${{ steps.pat.outputs.pattern }}
+        run: |
+          n=$(ls -1 ../../../chunks/*.mp4 2>/dev/null | wc -l)
+          echo "downloaded $n chunk file(s) from run $SRC_RUN with pattern $PATTERN"
+          if [ "$n" -eq 0 ]; then
+            echo "::error::No chunk artifacts matched '$PATTERN' in run $SRC_RUN, so there is nothing to assemble. Check src_run and the cut: land uploads chunk-*, port uploads pchunk-*."
+            exit 1
+          fi
       - name: Download replacement slice
         if: ${{ github.event.inputs.fix_run != '' }}
         uses: actions/download-artifact@v4
         with:
           path: fix
-          pattern: chunk-*
+          pattern: ${{ steps.pat.outputs.pattern }}
           merge-multiple: true
           run-id: ${{ github.event.inputs.fix_run }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
