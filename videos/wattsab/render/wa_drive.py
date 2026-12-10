@@ -72,8 +72,8 @@ for _s in range(1, NSEC + 1):
 TOTAL = _t
 NF = int(round(TOTAL * FPS))
 
-TITLE_HOLD = 1.45        # the card owns the frame until here
-TITLE_OUT = 1.62         # title card fully gone by this many seconds
+TITLE_HOLD = 0.90        # the card owns the frame until here
+TITLE_OUT = 1.05         # title card fully gone by this many seconds
 TITLE_IN = TITLE_HOLD
 
 
