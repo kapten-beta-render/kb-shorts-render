@@ -39,12 +39,12 @@ def sec1(img, f, n):
     k.text(img, "الإصدار 2.24.12", k.ui(24), (k.PX0 + 280, y + 182), SCREEN_GREY, align="c")
     yy = y + 226
     k.sizebar(img, yy, "المساحة المستخدمة", "", 0.82, h=22)
-    fig = _p(f, n, 2.4, 3.6)
+    fig = _p(f, n, 1.2, 2.2)
     k.text(img, "12.4", k.num(96), (k.PX0 + 300, yy + 76), AMBER,
            align="c", alpha=fig, glow=5, glow_col=AMBER)
     k.text(img, "جيجا", k.ui(40), (k.PX0 + 300, yy + 188), SCREEN_GREY, align="c", alpha=fig)
-    k.srow(img, yy + 260, "البيانات", right_txt="12.0 جيجا", alpha=_p(f, n, 3.8, 4.6))
-    k.srow(img, yy + 356, "الكاش", right_txt="412 ميجا", alpha=_p(f, n, 4.4, 5.2))
+    k.srow(img, yy + 260, "البيانات", right_txt="12.0 جيجا", alpha=_p(f, n, 1.8, 2.4))
+    k.srow(img, yy + 356, "الكاش", right_txt="412 ميجا", alpha=_p(f, n, 2.3, 2.9))
 
 
 # ------------------------------------------------------------------ sec 2
