@@ -58,6 +58,14 @@ for _s in range(1, NSEC + 1):
 TOTAL = _t
 NF = int(round(TOTAL * FPS))
 TITLE_HOLD = 0.90
+
+# The handset card is sized to the content each section actually draws, so no
+# section ends in a band of empty white screen. Measured from the drawn frames
+# (content bottom + 34 px padding); sections not listed keep the full 860 px.
+PHONE_BOT = {2: 1402, 3: 1395, 4: 1317, 5: 1402, 7: 1330, 8: 1379}
+PHONE_BOT_FULL = 1420
+CAP_Y = 1568          # caption baseline across the bottom of the tall frame
+CAP_Y_END = 1296      # end screen: caption sits just under the next-video card
 TITLE_OUT = 1.05
 TITLE_IN = TITLE_HOLD
 
@@ -186,6 +194,7 @@ def frame(t):
         if t >= st:
             sec = i + 1
     local = (t - STARTS[sec - 1]) * FPS
+    k.PY1 = PHONE_BOT.get(sec, PHONE_BOT_FULL)
     img = k.bg_frame(int(t * FPS))
     with k.layer(img):
         s.SECTIONS[sec - 1](img, local, max(1, LINES[str(sec)]["frames"]))
@@ -201,7 +210,8 @@ def frame(t):
             p = k.seg((t - STARTS[sec - 1]) * FPS,
                       ln.get("f_start", int(ln["start"] * FPS)) - 4,
                       int(ln["start"] * FPS) + 8)
-            pcap(img, ln.get("text", ""), p=max(p, 0.02))
+            pcap(img, ln.get("text", ""), p=max(p, 0.02),
+                 y=(CAP_Y_END if sec == 9 else CAP_Y))
         k.progress(img, t, TOTAL)
     with k.layer(img):
         title_card(img, t)
