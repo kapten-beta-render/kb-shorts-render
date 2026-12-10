@@ -521,7 +521,11 @@ def srow(img, y, label, sub=None, alpha=1.0, h=104, icon=None, right_txt=None,
     if sub:
         tink(img, sub, ui(26), (right, y + 58), SCREEN_GREY, align="r", alpha=alpha)
     if right_txt:
-        tink(img, right_txt, ui(30), (x0 + 24, y + 30), SCREEN_GREY, align="l", alpha=alpha)
+        # mixed Arabic + digits: right-aligned runs shape correctly, left-aligned
+        # ones stack the digits on top of the unit, so anchor it from its own width
+        f = ui(30)
+        tink(img, right_txt, f, (x0 + 46 + tw(right_txt, f), y + 34), SCREEN_GREY,
+             align="r", alpha=alpha)
     if chevron:
         cx, cy = x0 + 12, y + h // 2
         d.line([(cx - 6, cy - 14), (cx + 8, cy), (cx - 6, cy + 14)],
