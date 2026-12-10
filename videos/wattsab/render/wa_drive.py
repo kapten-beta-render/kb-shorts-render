@@ -63,6 +63,11 @@ def load():
 
 
 LINES = load()
+try:
+    with open(os.path.join(HERE, "vo-joined", "words.json"), encoding="utf-8") as f:
+        WORDS = json.load(f)
+except FileNotFoundError:
+    WORDS = {}
 NSEC = len(LINES)
 STARTS = []
 _t = 0.0
@@ -133,7 +138,9 @@ def frame(t):
         if ln:
             p = k.seg((t - STARTS[sec - 1]) * FPS, ln.get("f_start", int(ln["start"] * FPS)) - 4,
                       int(ln["start"] * FPS) + 8)
-            k.caption(img, ln.get("text", ""), p=max(p, 0.02))
+            k.caption(img, ln.get("text", ""), p=max(p, 0.02),
+                      words_t=WORDS.get(ln.get("id", "")),
+                      t=t - STARTS[sec - 1] - ln["start"])
         k.progress(img, t, TOTAL)
     with k.layer(img):
         title_card(img, t)
