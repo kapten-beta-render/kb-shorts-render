@@ -96,10 +96,9 @@ def pcap(img, text, p=1.0, alpha=1.0, y=1568, size=54, maxw=952, padx=17, pady=1
         size -= 2
         f = k.ui(size)
     words = text.split(" ")
-    q = k.ease(p)
-    if q < 0.999:
-        vis = max(1, int(round(len(words) * q)))
-        k.tink(img, " ".join(words[:vis]), f, (W / 2, y), INK, align="c", alpha=alpha)
+    # whole line, quick fade: no word-by-word reveal (see wa_kit.caption)
+    alpha = alpha * k.ease(min(1.0, p * 1.8))
+    if alpha <= 0:
         return
     lines = [text]
     if k.tw(text, f) > maxw:
