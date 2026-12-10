@@ -22,7 +22,7 @@ BUILD = os.path.join(HERE, "build")
 FPS = 60
 SR = 24000
 TARGET_I = -14.0
-TARGET_TP = -1.5
+TARGET_TP = -1.0
 TARGET_LRA = 11.0
 
 
@@ -81,6 +81,11 @@ def audio():
     if peak > 32000:
         buf = [v * (32000.0 / peak) for v in buf]
         print("pre-normalised (peak %.0f)" % peak)
+    # 1.5 dB of headroom under the loudnorm limiter: the generated clips already
+    # carry flat-topped peaks, so the mix should not arrive at the limiter hot
+    BED_TRIM = 10.0 ** (-1.5 / 20.0)
+    buf = [v * BED_TRIM for v in buf]
+    print("bed trimmed -1.5 dB before normalisation (%.4f)" % BED_TRIM)
     raw = struct.pack("<%dh" % len(buf), *[int(v) for v in buf])
     mixp = os.path.join(BUILD, "mix.wav")
     with wave.open(mixp, "wb") as w:
