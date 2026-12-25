@@ -1,0 +1,47 @@
+name: darkmirror-remotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        description: 'Remotion render concurrency'
+        required: false
+        default: '1'
+      frames:
+        description: 'Optional frame range, e.g. 0-89. Empty renders all 450 frames.'
+        required: false
+        default: ''
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: projects/darkmirror-remotion
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.24.0'
+          cache: npm
+          cache-dependency-path: projects/darkmirror-remotion/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Render Mirror
+        run: |
+          set -o pipefail
+          EXTRA=""
+          if [ -n "${{ inputs.frames }}" ]; then EXTRA="--frames=${{ inputs.frames }}"; fi
+          npx remotion render src/index.ts Mirror out/mirror.mp4 \
+            --codec=h264 --crf=18 --concurrency=${{ inputs.concurrency }} $EXTRA
+
+      - name: Upload mp4
+        uses: actions/upload-artifact@v4
+        with:
+          name: darkmirror-mirror-mp4
+          path: projects/darkmirror-remotion/out/mirror.mp4
+          if-no-files-found: error

@@ -1,0 +1,17 @@
+{
+  "name": "darkmirror-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "DarkMirror 15s scene rebuilt in Remotion (Mirror composition, 1080x1920, 30fps, 450 frames)",
+  "scripts": {
+    "render": "remotion render src/index.ts Mirror out/mirror-remotion.mp4 --codec=h264 --crf=18 --concurrency=1",
+    "studio": "remotion studio src/index.ts"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551"
+  }
+}
